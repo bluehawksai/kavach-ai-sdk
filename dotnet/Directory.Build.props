@@ -1,0 +1,7 @@
+<Project>
+  <!-- The repository uses SHA-256 object IDs, which the SDK's git metadata
+       task (Microsoft.Build.Tasks.Git, used for Source Link) cannot read yet. -->
+  <PropertyGroup>
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+  </PropertyGroup>
+</Project>
