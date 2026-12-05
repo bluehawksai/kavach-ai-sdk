@@ -1,0 +1,144 @@
+// The behaviour every SDK must handle, as one HTTP server. Each SDK's test
+// suite starts it (node mock-server.mjs <port>) and runs the same scenarios:
+//   auth header, list envelope, nested/flat error shapes, retry on 503 +
+//   Retry-After with the SAME Idempotency-Key, 423 approval_required,
+//   approval polling, SSE events with Last-Event-ID resume, OAuth client
+//   credentials (POST /oauth/token), traceparent, x-request-id on errors.
+// GET /__log returns the recorded requests; POST /__reset clears state.
+import { createServer } from "node:http";
+
+const KEY = "bsk_test";
+let log = [];
+let state = {};
+const json = (res, status, body, headers = {}) => {
+  if (status >= 400) headers = { "x-request-id": "req-mock-1", ...headers };
+  res.writeHead(status, { "content-type": "application/json", ...headers });
+  res.end(JSON.stringify(body));
+};
+const sse = (res, events) => {
+  res.writeHead(200, { "content-type": "text/event-stream" });
+  res.write(": keepalive\n\n");
+  for (const e of events) res.write(`id: ${e.sequence}\nevent: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`);
+  res.end();
+};
+const ev = (seq, type) => ({ id: `00000000-0000-0000-0000-00000000000${seq}`, type, version: 1, run_id: "r1", sequence: seq, timestamp: "2026-12-05T00:00:00Z", payload: { n: seq } });
+
+const server = createServer(async (req, res) => {
+  let body = "";
+  for await (const c of req) body += c;
+  const url = new URL(req.url, "http://x");
+  const p = url.pathname;
+  if (p === "/__log") return json(res, 200, log);
+  if (p === "/__reset") { log = []; state = {}; return json(res, 200, {}); }
+  const isJson = (req.headers["content-type"] ?? "").includes("json");
+  log.push({ method: req.method, path: p, query: url.search, headers: req.headers, body: body ? (isJson ? JSON.parse(body) : body) : null });
+
+  if (p === "/api/v1/health") return json(res, 200, { status: "ok" });
+  // OAuth 2.0 client credentials (client_secret_post). Client "cid"/"csecret".
+  // Token N is "tok-N"; tok-1 expires in 1 s (inside any refresh margin), later ones in an hour.
+  if (p === "/oauth/token" && req.method === "POST") {
+    const f = new URLSearchParams(body);
+    if (f.get("grant_type") !== "client_credentials" || f.get("client_id") !== "cid" || f.get("client_secret") !== "csecret")
+      return json(res, 401, { error: "invalid_client", error_description: "client authentication failed" });
+    state.tokens = (state.tokens ?? 0) + 1;
+    return json(res, 200, { access_token: `tok-${state.tokens}`, token_type: "Bearer", expires_in: state.tokens === 1 ? 1 : 3600, scope: f.get("scope") });
+  }
+  if (p === "/__revoke") { (state.revoked ??= new Set()).add(url.searchParams.get("token")); return json(res, 200, {}); }
+  const tok = /^Bearer (tok-\d+)$/.exec(req.headers.authorization ?? "")?.[1];
+  if (tok && p === "/api/v1/agents" && !state.revoked?.has(tok))
+    return json(res, 200, { items: [{ id: "a1", name: "Analyst" }], returned: 1, limit: 200, truncated: false, ordering: "created_at DESC" });
+  if (req.headers.authorization !== `Bearer ${KEY}`) return json(res, 401, { error: { code: "unauthorized", message: "missing or invalid credential" } });
+
+  if (p === "/api/v1/agents") return json(res, 200, { items: [{ id: "a1", name: "Analyst" }], returned: 1, limit: 200, truncated: false, ordering: "created_at DESC" });
+  if (p === "/api/v1/agents/missing") return json(res, 404, { error: { code: "not_found", message: "Agent not found." } });
+  if (p === "/api/v1/mcp-servers") {
+    if (!url.searchParams.get("project_id")) return json(res, 422, { detail: "project_id is required: MCP servers belong to a project" });
+    return json(res, 200, { servers: [{ id: "m1", name: "Docs", url: "https://mcp.example" }] });
+  }
+  if (p === "/api/v1/agents/a1/memory") return json(res, 200, { items: [], total: 0 });
+  if (p === "/api/v1/runs") return json(res, 200, { items: [], total: 0, q: Object.fromEntries(url.searchParams) });
+
+  if (p === "/api/v1/agents/a1/run" && req.method === "POST") {
+    state.runCalls = (state.runCalls ?? 0) + 1;
+    if (state.runCalls === 1) return json(res, 503, { detail: "busy" }, { "retry-after": "0" });
+    return json(res, 200, { run_id: "r1", trace_id: "t1", stop_reason: "completed", answer: "42", steps: 2 });
+  }
+  if (p === "/api/v1/agents/locked/run") return json(res, 423, { detail: "needs approval", code: "approval_required", approval_id: "ap1" });
+  if (p === "/api/v1/agents/denied/run") return json(res, 403, { detail: "blocked by policy", code: "policy_denied", rule_id: "rule-7" });
+  if (p === "/api/v1/agents/conflict/run") return json(res, 409, { error: "idempotency_key_conflict", message: "different request" });
+
+  // Workflows (scenario 20) and organisation reads (scenario 21).
+  const wf = { id: "w1", org_id: "o1", name: "Intake", description: "", stages: [], project_id: "p1", status: "active", created_at: "2026-12-05T00:00:00Z", updated_at: "2026-12-05T00:00:00Z" };
+  const wr = { id: "wr1", workflow_id: "w1", org_id: "o1", status: "running", started_at: "2026-12-05T00:00:00Z", workflow_version_id: "v1", depth: 0, executions: 1, lease_active: true };
+  if (p === "/api/v1/workflow_definitions") return json(res, 200, { workflows: [wf] });
+  if (p === "/api/v1/workflow_definitions/w1") return json(res, 200, { ...wf, nodes: [], edges: [] });
+  if (p === "/api/v1/workflow_definitions/w1/run" && req.method === "POST") {
+    state.wfRunCalls = (state.wfRunCalls ?? 0) + 1;
+    if (state.wfRunCalls === 1) return json(res, 503, { detail: "busy" }, { "retry-after": "0" });
+    return json(res, 200, { run_id: "wr1", idempotent_replay: false });
+  }
+  if (p === "/api/v1/workflow_definitions/locked/run") return json(res, 423, { detail: "needs approval", code: "approval_required", approval_id: "ap1" });
+  if (p === "/api/v1/workflow_runs") return json(res, 200, { runs: [wr], total: 1 });
+  if (p === "/api/v1/workflow_runs/wr1") return json(res, 200, { ...wr, human_tasks: [] });
+  if (p === "/api/v1/workflow_runs/wr1/cancel" && req.method === "POST") return json(res, 200, { status: "cancelled" });
+  if (p === "/api/v1/departments") return json(res, 200, [{ id: "d1", organization_id: "o1", name: "People" }]);
+  if (p === "/api/v1/brain-context")
+    return json(res, 200, { entries: [], scopes: [], withheld_scopes: [], contradictions: [], omitted: [], citations: [], order: [],
+      metadata: { resolver_version: "brain-context-resolver/3", organization_id: "o1", purpose: url.searchParams.get("purpose") ?? "chat", epoch: 1, kept: 0 } });
+  if (p === "/api/v1/api-keys") return json(res, 200, { items: [{ id: "k1", name: "ci", status: "active", organization_id: "o1" }], total: 1 });
+
+  // Webhook secret rotation, deliveries and service grants (scenario 23).
+  if (p === "/api/v1/webhooks/wh1/rotate-secret" && req.method === "POST") return json(res, 200, { id: "wh1", secret: "whsec_new", secret_notice: "shown once" });
+  if (p === "/api/v1/webhooks/wh1/deliveries")
+    return json(res, 200, { items: [{ id: "dl1", webhook_id: "wh1", status: "delivered", event_type: "agent.run.completed" }], total: 1 });
+  const grant = { id: "g1", organization_id: "o1", service_user_id: "su1", project_id: "p1", role: "member", max_authority: "act", expires_at: "2027-01-01T00:00:00Z", status: "active" };
+  if (p === "/api/v1/service-grants" && req.method === "POST") return json(res, 201, { ...grant, ...JSON.parse(body || "{}") });
+  if (p === "/api/v1/service-grants") return json(res, 200, { items: [grant], total: 1 });
+  if (p === "/api/v1/service-grants/g1/revoke" && req.method === "POST") return json(res, 200, { ...grant, status: "revoked" });
+  // A 3-page cursor walk whose middle page is empty (scenario 24).
+  if (p === "/api/v1/projects") {
+    const page = { "": { items: [{ id: "p1" }], next_cursor: "c2" }, c2: { items: [], next_cursor: "c3" }, c3: { items: [{ id: "p3" }], next_cursor: null } }[url.searchParams.get("cursor") ?? ""];
+    return page ? json(res, 200, { ...page, total: 2 }) : json(res, 422, { error: { code: "invalid_cursor", message: "bad cursor" } });
+  }
+
+  if (p === "/api/v1/governance/approvals/ap1/status") {
+    state.polls = (state.polls ?? 0) + 1;
+    return json(res, 200, { id: "ap1", status: state.polls < 2 ? "pending" : "approved", decided_at: null, expires_at: null });
+  }
+  if (p === "/api/v1/governance/approvals/ap1" && req.method === "POST") {
+    const d = JSON.parse(body || "{}");
+    return json(res, 200, { id: "ap1", status: d.decision, reason: d.reason ?? null });
+  }
+  if (p === "/api/v1/governance/approvals/ap1") {
+    state.polls = (state.polls ?? 0) + 1;
+    return json(res, 200, { id: "ap1", status: state.polls < 2 ? "pending" : "approved" });
+  }
+
+  if (p === "/api/v1/runs/r1/cancel" && req.method === "POST") return json(res, 202, { run_id: "r1", cancel_requested: true });
+  if (p === "/api/v1/runs/done/cancel") return json(res, 409, { error: { code: "run_not_active", message: "The run is not executing." } });
+  if (p === "/api/v1/runs/r2/events") {
+    const last = Number(req.headers["last-event-id"] ?? 0);
+    if (last === 0) {
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      res.write(`id: 1\nevent: run.started\ndata: ${JSON.stringify({ ...ev(1, "run.started"), run_id: "r2" })}\n\n`);
+      res.write(`event: error\ndata: ${JSON.stringify({ code: "stream_unavailable", message: "x", retryable: true })}\n\n`);
+      return res.end();
+    }
+    return sse(res, [{ ...ev(2, "run.completed"), run_id: "r2" }]);
+  }
+  if (p === "/api/v1/runs/r3/events") {
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    res.write(`event: error\ndata: ${JSON.stringify({ code: "forbidden", message: "gone", retryable: false })}\n\n`);
+    return res.end();
+  }
+  // Scenario 25: a run that failed before any event; the stream closes with nothing.
+  if (p === "/api/v1/runs/r4/events") { res.writeHead(200, { "content-type": "text/event-stream" }); return res.end(); }
+  if (p === "/api/v1/runs/r4") return json(res, 200, { id: "r4", status: "FAILED" });
+  if (p === "/api/v1/runs/r1/events") {
+    const last = Number(req.headers["last-event-id"] ?? 0);
+    if (last === 0) return sse(res, [ev(1, "run.started"), ev(2, "run.tool.started")]);
+    return sse(res, [ev(3, "run.tool.completed"), ev(4, "run.completed"), ev(5, "run.progress")]);
+  }
+  json(res, 404, { error: { code: "not_found", message: `no mock for ${req.method} ${p}` } });
+});
+server.listen(Number(process.argv[2] ?? 4010), "127.0.0.1", () => console.log("ready"));

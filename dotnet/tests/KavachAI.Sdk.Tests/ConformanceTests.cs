@@ -1,0 +1,217 @@
+using System.Text.Json.Nodes;
+using KavachAI.Sdk;
+using Xunit;
+
+// ../conformance/SCENARIOS.md against the mock server at KAVACH_MOCK_URL.
+public class ConformanceTests
+{
+    static readonly string? Base = Environment.GetEnvironmentVariable("KAVACH_MOCK_URL");
+    static readonly HttpClient H = new();
+    static Task Reset() => H.PostAsync(Base + "/__reset", null);
+    static async Task<JsonArray> Log() => JsonNode.Parse(await H.GetStringAsync(Base + "/__log"))!.AsArray();
+    static string Hdr(JsonNode? r, string k) => r?["headers"]?[k]?.GetValue<string>() ?? "";
+
+    [Fact]
+    public async Task Conformance()
+    {
+        if (string.IsNullOrEmpty(Base)) return; // KAVACH_MOCK_URL not set
+        var k = new KavachClient(new KavachOptions { ApiKey = "bsk_test", BaseUrl = Base + "/api/v1" });
+
+        Assert.Equal("ok", (await k.Health.GetAsync()).Status);          // 1
+
+        await Reset();                                                                           // 2
+        var agents = await k.Agents.ListAsync();
+        Assert.Equal("Analyst", Assert.Single(agents.Items!).Name);
+        var first = (await Log())[0];
+        Assert.Equal("Bearer bsk_test", Hdr(first, "authorization"));
+        Assert.StartsWith("kavach-sdk-", Hdr(first, "user-agent"));
+
+        var nf = await Assert.ThrowsAsync<NotFoundException>(() => k.Agents.GetAsync("missing")); // 3
+        Assert.Equal((404, "not_found", "Agent not found."), (nf.Status!.Value, nf.Code, nf.Message));
+
+        await Reset();                                                                           // 4
+        Assert.Equal("42", (await k.Agents.RunAsync("a1", new RunRequest("q"))).Answer);
+        var posts = (await Log()).Where(r => r!["method"]!.GetValue<string>() == "POST").ToList();
+        Assert.Equal(2, posts.Count);
+        Assert.NotEqual("", Hdr(posts[0], "idempotency-key"));
+        Assert.Equal(Hdr(posts[0], "idempotency-key"), Hdr(posts[1], "idempotency-key"));
+
+        var ar = await Assert.ThrowsAsync<ApprovalRequiredException>(() => k.Agents.RunAsync("locked", new RunRequest("q"))); // 5
+        Assert.Equal("ap1", ar.ApprovalId);
+
+        var pd = await Assert.ThrowsAsync<PermissionDeniedException>(() => k.Agents.RunAsync("denied", new RunRequest("q"))); // 6
+        Assert.Equal(("policy_denied", "rule-7"), (pd.Code, pd.RuleId));
+
+        await Reset();                                                                           // 7
+        var c = await Assert.ThrowsAsync<ConflictException>(() => k.Agents.RunAsync("conflict", new RunRequest("q")));
+        Assert.Equal("idempotency_key_conflict", c.Code);
+        Assert.Single(await Log());
+
+        await Reset();                                                                           // 8
+        var st = await k.Governance.WaitForApprovalAsync("ap1", TimeSpan.FromMilliseconds(1), TimeSpan.FromSeconds(5));
+        Assert.Equal("approved", st.Status);
+        Assert.True(st.Extra!.ContainsKey("decided_at")); // not in the model: kept in Extra
+
+        await Reset();                                                                           // 9
+        var seqs = new List<long>();
+        await foreach (var ev in k.Runs.EventsAsync("r1")) seqs.Add(ev.Sequence ?? -1);
+        Assert.Equal(new long[] { 1, 2, 3, 4 }, seqs);
+        var conns = (await Log()).Where(r => r!["path"]!.GetValue<string>().EndsWith("/events")).ToList();
+        Assert.Equal("2", Hdr(conns[1], "last-event-id"));
+
+        await Reset();                                                                           // 10
+        await k.Runs.ListAsync(5, 10);
+        var q = (await Log())[0]!["query"]!.GetValue<string>();
+        Assert.Contains("limit=5", q);
+        Assert.Contains("offset=10", q);
+
+        await Reset();                                                                           // 12
+        Assert.Equal("denied", (await k.Governance.DecideAsync("ap1", "denied", "no")).Status);
+        var d = (await Log())[0]!;
+        Assert.Equal("/api/v1/governance/approvals/ap1", d["path"]!.GetValue<string>());
+        Assert.Equal("no", d["body"]!["reason"]!.GetValue<string>());
+
+        await Reset();                                                                           // 13
+        var s2 = new List<long>();
+        await foreach (var ev in k.Runs.EventsAsync("r2")) s2.Add(ev.Sequence ?? -1);
+        Assert.Equal(new long[] { 1, 2 }, s2);
+        var fe = await Assert.ThrowsAsync<KavachException>(async () => { await foreach (var _ in k.Runs.EventsAsync("r3")) { } }); // 14
+        Assert.Equal("forbidden", fe.Code);
+
+        Assert.True((await k.Runs.CancelAsync("r1")).CancelRequested);     // 15
+        Assert.Equal("run_not_active", (await Assert.ThrowsAsync<ConflictException>(() => k.Runs.CancelAsync("done"))).Code);
+
+        await Reset();                                                                           // 16
+        Assert.Equal("Docs", Assert.Single((await k.ListMcpServersAsync("p1")).Servers!).Name);
+        await k.Agents.MemoryAsync("a1", 5, 10);
+        var ql = await Log();
+        Assert.Contains("project_id=p1", ql[0]!["query"]!.GetValue<string>());
+        Assert.Contains("skip=10", ql[1]!["query"]!.GetValue<string>());
+        Assert.DoesNotContain("offset", ql[1]!["query"]!.GetValue<string>());
+
+        var bad = new KavachClient(new KavachOptions { ApiKey = "nope", BaseUrl = Base + "/api/v1" }); // 11
+        await Assert.ThrowsAsync<AuthenticationException>(() => bad.Agents.ListAsync());
+
+        await Reset();                                                                           // 17
+        ClientCredentialsProvider Cc(string secret) => new(Base + "/oauth/token", "cid", secret, "kavach");
+        var o = new KavachClient(new KavachOptions { BaseUrl = Base + "/api/v1", Credentials = Cc("csecret") });
+        await o.Agents.ListAsync();
+        await o.Agents.ListAsync();
+        await H.PostAsync(Base + "/__revoke?token=tok-2", null);
+        await o.Agents.ListAsync();
+        var ol = await Log();
+        Assert.Equal(["Bearer tok-1", "Bearer tok-2", "Bearer tok-2", "Bearer tok-3"],
+            ol.Where(r => r!["path"]!.GetValue<string>() == "/api/v1/agents").Select(r => Hdr(r, "authorization")).ToArray());
+        var toks = ol.Where(r => r!["path"]!.GetValue<string>() == "/oauth/token").ToList();
+        Assert.Equal(3, toks.Count);
+        var form = toks[0]!["body"]!.GetValue<string>().Split('&');
+        foreach (var kv in new[] { "grant_type=client_credentials", "client_id=cid", "client_secret=csecret", "scope=kavach" }) Assert.Contains(kv, form);
+
+        await Reset();                                                                           // 18
+        await k.Agents.ListAsync();
+        await k.Agents.ListAsync();
+        const string fixedTp = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01";
+        await new KavachClient(new KavachOptions { ApiKey = "bsk_test", BaseUrl = Base + "/api/v1", Traceparent = () => fixedTp }).Agents.ListAsync();
+        var tps = (await Log()).Select(r => Hdr(r, "traceparent")).ToList();
+        foreach (var t in tps) Assert.Matches("^00-[0-9a-f]{32}-[0-9a-f]{16}-0[01]$", t);
+        Assert.NotEqual(tps[0].Split('-')[1], tps[1].Split('-')[1]);
+        Assert.Equal(fixedTp, tps[2]);
+
+        var logs = new List<KavachRequestLog>();                                                 // 19
+        var lk = new KavachClient(new KavachOptions { ApiKey = "bsk_test", BaseUrl = Base + "/api/v1", Logger = logs.Add });
+        var nf2 = await Assert.ThrowsAsync<NotFoundException>(() => lk.Agents.GetAsync("missing"));
+        Assert.Equal("req-mock-1", nf2.RequestId);
+        Assert.Equal(("GET", "/agents/missing", (int?)404), (logs[0].Method, logs[0].Path, logs[0].Status));
+        Assert.DoesNotContain("bsk_test", string.Join(",", logs));
+        var leaky = new KavachClient(new KavachOptions { ApiKey = "bsk_secret_123", BaseUrl = Base + "/api/v1" });
+        var ae = await Assert.ThrowsAsync<AuthenticationException>(() => leaky.Agents.ListAsync());
+        Assert.DoesNotContain("bsk_secret_123", ae.ToString());
+        var wrong = new KavachClient(new KavachOptions { BaseUrl = Base + "/api/v1", Credentials = new ClientCredentialsProvider(Base + "/oauth/token", "cid", "wrong-secret") });
+        var we = await Assert.ThrowsAsync<AuthenticationException>(() => wrong.Agents.ListAsync());
+        Assert.DoesNotContain("wrong-secret", we.ToString() + we.Body);
+
+        await Reset();                                                                           // 20
+        Assert.Equal("w1", (await k.Workflows.ListAsync(new Dictionary<string, object?> { ["project_id"] = "p1" })).Workflows![0].Id);
+        Assert.Equal("Intake", (await k.Workflows.GetAsync("w1")).Name);
+        Assert.Equal("wr1", (await k.Workflows.RunAsync("w1", new WorkflowRunRequest { Input = new Dictionary<string, int> { ["x"] = 1 } })).RunId);
+        var war = await Assert.ThrowsAsync<ApprovalRequiredException>(() => k.Workflows.RunAsync("locked", new WorkflowRunRequest { Task = "q" }));
+        Assert.Equal("ap1", war.ApprovalId);
+        Assert.Single((await k.WorkflowRuns.ListAsync(new Dictionary<string, object?> { ["workflow_id"] = "w1", ["status"] = "running", ["limit"] = 5 })).Runs!);
+        Assert.Equal("running", (await k.WorkflowRuns.GetAsync("wr1")).Status);
+        Assert.Equal("cancelled", (await k.WorkflowRuns.CancelAsync("wr1", "stop")).Status);
+        var wl = (await Log()).ToList();
+        Assert.Contains("project_id=p1", wl[0]!["query"]!.GetValue<string>());
+        var wposts = wl.Where(r => r!["path"]!.GetValue<string>() == "/api/v1/workflow_definitions/w1/run").ToList();
+        Assert.Equal(2, wposts.Count);
+        Assert.NotEqual("", Hdr(wposts[0], "idempotency-key"));
+        Assert.Equal(Hdr(wposts[0], "idempotency-key"), Hdr(wposts[1], "idempotency-key"));
+        Assert.Equal("{\"input\":{\"x\":1}}", wposts[0]!["body"]!.ToJsonString());
+        var wq = wl.First(r => r!["path"]!.GetValue<string>() == "/api/v1/workflow_runs")!["query"]!.GetValue<string>();
+        foreach (var s in new[] { "workflow_id=w1", "status=running", "limit=5" }) Assert.Contains(s, wq);
+        Assert.Equal("stop", wl.First(r => r!["path"]!.GetValue<string>().EndsWith("/cancel"))!["body"]!["reason"]!.GetValue<string>());
+
+        await Reset();                                                                           // 21
+        Assert.Equal("People", (await k.Departments.ListAsync(includeArchived: true))[0].Name);
+        var bc = await k.Brain.ContextAsync(new Dictionary<string, object?> { ["project_id"] = "p1", ["q"] = "refunds", ["purpose"] = "chat" });
+        Assert.Equal("chat", bc.Metadata!.Purpose);
+        Assert.Equal("active", (await k.ApiKeys.ListAsync()).Items![0].Status);
+        var orl = await Log();
+        Assert.Contains("include_archived=true", orl[0]!["query"]!.GetValue<string>());
+        Assert.Equal("/api/v1/brain-context", orl[1]!["path"]!.GetValue<string>());
+        foreach (var s in new[] { "project_id=p1", "q=refunds", "purpose=chat" }) Assert.Contains(s, orl[1]!["query"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void WebhookSignature()                                                              // 22
+    {
+        const string secret = "whsec_test_0123456789abcdef", good = "ab34fac56210991625ac72ca96b18ad5aae67f9d8b4ef22c0949445e160ce6c6";
+        var body = System.Text.Encoding.UTF8.GetBytes("{\"id\":\"00000000-0000-0000-0000-000000000001\",\"type\":\"agent.run.completed\"}");
+        var t = DateTimeOffset.FromUnixTimeSeconds(1764892800);
+        Kavach.VerifyWebhookSignature(secret, $"t=1764892800,v1={good}", body, now: t);
+        var tampered = System.Text.Encoding.UTF8.GetBytes(System.Text.Encoding.UTF8.GetString(body).Replace("001\"", "002\""));
+        Assert.Equal("signature_mismatch", Assert.Throws<KavachException>(() => Kavach.VerifyWebhookSignature(secret, $"t=1764892800,v1={good}", tampered, now: t)).Code);
+        Assert.Equal("timestamp_out_of_tolerance", Assert.Throws<KavachException>(() => Kavach.VerifyWebhookSignature(secret, $"t=1764892800,v1={good}", body, TimeSpan.FromSeconds(300), t.AddSeconds(301))).Code);
+        Kavach.VerifyWebhookSignature(secret, $"t=1764892800,v1={new string('0', 64)},v1={good}", body, now: t);
+        Assert.Equal("invalid_signature_header", Assert.Throws<KavachException>(() => Kavach.VerifyWebhookSignature(secret, $"v1={good}", body, now: t)).Code);
+    }
+
+    [Fact]
+    public async Task GrantsAndPaging()
+    {
+        if (string.IsNullOrEmpty(Base)) return; // KAVACH_MOCK_URL not set
+        var k = new KavachClient(new KavachOptions { ApiKey = "bsk_test", BaseUrl = Base + "/api/v1" });
+
+        await Reset();                                                                           // 23
+        Assert.Equal("whsec_new", (await k.Webhooks.RotateSecretAsync("wh1")).Secret);
+        Assert.Equal("delivered", (await k.Webhooks.ListDeliveriesAsync("wh1")).Items![0].Status);
+        Assert.Single((await k.ServiceGrants.ListAsync("su1", "p1")).Items!);
+        var g = new JsonObject { ["service_user_id"] = "su1", ["project_id"] = "p1", ["role"] = "member", ["expires_at"] = "2027-01-01T00:00:00Z" };
+        Assert.Equal("active", (await k.ServiceGrants.CreateAsync(g)).Status);
+        Assert.Equal("revoked", (await k.ServiceGrants.RevokeAsync("g1")).Status);
+        var l = await Log();
+        Assert.Equal("POST /api/v1/webhooks/wh1/rotate-secret", $"{l[0]!["method"]} {l[0]!["path"]}");
+        Assert.Contains("service_user_id=su1", l[2]!["query"]!.GetValue<string>());
+        Assert.Contains("project_id=p1", l[2]!["query"]!.GetValue<string>());
+        Assert.Equal("/api/v1/service-grants", l[3]!["path"]!.GetValue<string>());
+        Assert.True(JsonNode.DeepEquals(g, l[3]!["body"]));
+        Assert.NotEqual("", Hdr(l[3], "idempotency-key"));
+        Assert.Equal("POST /api/v1/service-grants/g1/revoke", $"{l[4]!["method"]} {l[4]!["path"]}");
+
+        await Reset();                                                                           // 24
+        var ids = new List<string>();
+        await foreach (var p in Kavach.PaginateAsync(c => k.Projects.ListAsync(2, c))) ids.Add(p.Id!);
+        Assert.Equal(new[] { "p1", "p3" }, ids);
+        Assert.Equal(new[] { "?limit=2", "?limit=2&cursor=c2", "?limit=2&cursor=c3" }, (await Log()).Select(r => r!["query"]!.GetValue<string>()));
+        Assert.Equal("c3", (await k.Projects.ListAsync(2, "c2")).NextCursor);
+
+        await Reset();                                                                           // 25
+        var t0 = DateTime.UtcNow;
+        var s4 = new List<long>();
+        await foreach (var ev in k.Runs.EventsAsync("r4")) s4.Add(ev.Sequence ?? -1);
+        Assert.Empty(s4);
+        Assert.True(DateTime.UtcNow - t0 < TimeSpan.FromSeconds(5));
+        var l4 = await Log();
+        Assert.True(l4.Count(r => r!["path"]!.GetValue<string>() == "/api/v1/runs/r4/events") <= 2);
+        Assert.Contains(l4, r => r!["method"]!.GetValue<string>() == "GET" && r!["path"]!.GetValue<string>() == "/api/v1/runs/r4");
+    }
+}

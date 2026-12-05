@@ -1,0 +1,11 @@
+node_modules/
+dist/
+__pycache__/
+*.egg-info/
+.venv/
+target/
+bin/
+obj/
+build/
+.gradle/
+.m2/

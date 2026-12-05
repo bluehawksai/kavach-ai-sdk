@@ -1,0 +1,27 @@
+name: ci
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  conformance:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Generated files are committed and every SDK covers the spec
+        run: |
+          node spec/gen-models.mjs && node docs/gen-reference.mjs
+          git diff --exit-code
+          node spec/check-coverage.mjs
+      - name: Prepare TypeScript and Python
+        run: |
+          (cd typescript && npm install --no-audit --no-fund)
+          python -m venv python/.venv && python/.venv/bin/pip install -q -e 'python[test]'
+      - name: Conformance, all six SDKs (Go, Java and .NET run in Docker)
+        run: conformance/run.sh

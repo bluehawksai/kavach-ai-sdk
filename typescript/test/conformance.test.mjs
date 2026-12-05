@@ -1,0 +1,214 @@
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { fileURLToPath } from "node:url";
+import { Kavach, ClientCredentialsProvider, NotFoundError, ApprovalRequiredError, PermissionDeniedError, ConflictError, AuthenticationError, verifyWebhookSignature, WebhookSignatureError, paginate } from "../dist/index.js";
+
+const PORT = 4311;
+const BASE = `http://127.0.0.1:${PORT}`;
+let srv;
+const k = new Kavach({ apiKey: "bsk_test", baseUrl: `${BASE}/api/v1` });
+const log = async () => (await fetch(`${BASE}/__log`)).json();
+const reset = () => fetch(`${BASE}/__reset`, { method: "POST" });
+
+before(async () => {
+  srv = spawn("node", [fileURLToPath(new URL("../../conformance/mock-server.mjs", import.meta.url)), String(PORT)]);
+  await once(srv.stdout, "data");
+});
+after(() => srv.kill());
+
+test("1 health", async () => assert.equal((await k.health.get()).status, "ok"));
+test("2 list + headers", async () => {
+  await reset();
+  const l = await k.agents.list();
+  assert.equal(l.items.length, 1);
+  const [r] = await log();
+  assert.equal(r.headers.authorization, "Bearer bsk_test");
+  assert.match(r.headers["user-agent"], /^kavach-sdk-/);
+});
+test("3 not found", async () => {
+  await assert.rejects(k.agents.get("missing"), (e) => e instanceof NotFoundError && e.status === 404 && e.code === "not_found" && e.message === "Agent not found.");
+});
+test("4 run retries with the same idempotency key", async () => {
+  await reset();
+  const r = await k.agents.run("a1", { task: "q" });
+  assert.equal(r.answer, "42");
+  const posts = (await log()).filter((x) => x.method === "POST");
+  assert.equal(posts.length, 2);
+  assert.ok(posts[0].headers["idempotency-key"]);
+  assert.equal(posts[0].headers["idempotency-key"], posts[1].headers["idempotency-key"]);
+});
+test("5 approval required", async () => {
+  await assert.rejects(k.agents.run("locked", { task: "q" }), (e) => e instanceof ApprovalRequiredError && e.approvalId === "ap1");
+});
+test("6 policy denied", async () => {
+  await assert.rejects(k.agents.run("denied", { task: "q" }), (e) => e instanceof PermissionDeniedError && e.code === "policy_denied" && e.ruleId === "rule-7");
+});
+test("7 conflict not retried", async () => {
+  await reset();
+  await assert.rejects(k.agents.run("conflict", { task: "q" }), (e) => e instanceof ConflictError && e.code === "idempotency_key_conflict");
+  assert.equal((await log()).length, 1);
+});
+test("8 approval wait", async () => {
+  await reset();
+  assert.equal((await k.governance.approvals.wait("ap1", { intervalMs: 1 })).status, "approved");
+});
+test("9 events resume", async () => {
+  await reset();
+  const seqs = [];
+  for await (const e of k.runs.events("r1")) seqs.push(e.sequence);
+  assert.deepEqual(seqs, [1, 2, 3, 4]);
+  const conns = (await log()).filter((x) => x.path.endsWith("/events"));
+  assert.equal(conns[1].headers["last-event-id"], "2");
+});
+test("10 pagination query", async () => {
+  await reset();
+  await k.runs.list({ limit: 5, offset: 10 });
+  const [r] = await log();
+  assert.match(r.query, /limit=5/);
+  assert.match(r.query, /offset=10/);
+});
+test("12 decide", async () => {
+  await reset();
+  assert.equal((await k.governance.approvals.decide("ap1", "denied", { reason: "no" })).status, "denied");
+  const [r] = await log();
+  assert.deepEqual([r.method, r.path, r.body], ["POST", "/api/v1/governance/approvals/ap1", { decision: "denied", reason: "no" }]);
+});
+test("13 retryable stream error reconnects", async () => {
+  await reset();
+  const seqs = [];
+  for await (const e of k.runs.events("r2")) seqs.push(e.sequence);
+  assert.deepEqual(seqs, [1, 2]);
+  assert.equal((await log()).filter((x) => x.path.endsWith("/events"))[1].headers["last-event-id"], "1");
+});
+test("14 fatal stream error raises", async () => {
+  await assert.rejects((async () => { for await (const _ of k.runs.events("r3")); })(), (e) => e.code === "forbidden");
+});
+test("15 cancel", async () => {
+  assert.equal((await k.runs.cancel("r1")).cancel_requested, true);
+  await assert.rejects(k.runs.cancel("done"), (e) => e instanceof ConflictError && e.code === "run_not_active");
+});
+test("16 query shapes", async () => {
+  await reset();
+  assert.equal((await k.mcpServers.list("p1")).servers.length, 1);
+  await k.agents.memory("a1", { limit: 5, skip: 10 });
+  const [m, mem] = await log();
+  assert.match(m.query, /project_id=p1/);
+  assert.match(mem.query, /limit=5/); assert.match(mem.query, /skip=10/); assert.doesNotMatch(mem.query, /offset/);
+});
+test("11 bad key", async () => {
+  const bad = new Kavach({ apiKey: "nope", baseUrl: `${BASE}/api/v1` });
+  await assert.rejects(bad.agents.list(), AuthenticationError);
+});
+test("17 oauth client credentials", async () => {
+  await reset();
+  const o = new Kavach({ baseUrl: `${BASE}/api/v1`, credentials: new ClientCredentialsProvider({ tokenUrl: `${BASE}/oauth/token`, clientId: "cid", clientSecret: "csecret", scope: "kavach" }) });
+  await o.agents.list();
+  await o.agents.list();
+  await fetch(`${BASE}/__revoke?token=tok-2`, { method: "POST" });
+  await o.agents.list();
+  const l = await log();
+  const auths = l.filter((x) => x.path === "/api/v1/agents").map((x) => x.headers.authorization);
+  assert.deepEqual(auths, ["Bearer tok-1", "Bearer tok-2", "Bearer tok-2", "Bearer tok-3"]);
+  const toks = l.filter((x) => x.path === "/oauth/token");
+  assert.equal(toks.length, 3);
+  const f = new URLSearchParams(toks[0].body);
+  assert.deepEqual([f.get("grant_type"), f.get("client_id"), f.get("client_secret"), f.get("scope")], ["client_credentials", "cid", "csecret", "kavach"]);
+});
+test("18 traceparent", async () => {
+  await reset();
+  await k.agents.list(); await k.agents.list();
+  const fixed = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01";
+  await new Kavach({ apiKey: "bsk_test", baseUrl: `${BASE}/api/v1`, traceparent: () => fixed }).agents.list();
+  const tps = (await log()).map((x) => x.headers.traceparent);
+  for (const t of tps) assert.match(t, /^00-[0-9a-f]{32}-[0-9a-f]{16}-0[01]$/);
+  assert.notEqual(tps[0].split("-")[1], tps[1].split("-")[1]);
+  assert.equal(tps[2], fixed);
+});
+test("19 request id, logger, no credential in errors", async () => {
+  const entries = [];
+  const lk = new Kavach({ apiKey: "bsk_test", baseUrl: `${BASE}/api/v1`, logger: (e) => entries.push(e) });
+  await assert.rejects(lk.agents.get("missing"), (e) => e.requestId === "req-mock-1");
+  assert.deepEqual([entries[0].method, entries[0].path, entries[0].status], ["GET", "/agents/missing", 404]);
+  assert.ok(!JSON.stringify(entries).includes("bsk_test"));
+  await assert.rejects(new Kavach({ apiKey: "bsk_secret_123", baseUrl: `${BASE}/api/v1` }).agents.list(), (e) => e instanceof AuthenticationError && !String(e).includes("bsk_secret_123"));
+  const bad = new Kavach({ baseUrl: `${BASE}/api/v1`, credentials: new ClientCredentialsProvider({ tokenUrl: `${BASE}/oauth/token`, clientId: "cid", clientSecret: "wrong-secret" }) });
+  await assert.rejects(bad.agents.list(), (e) => e instanceof AuthenticationError && !String(e).includes("wrong-secret") && !JSON.stringify(e.body ?? "").includes("wrong-secret"));
+});
+test("20 workflows", async () => {
+  await reset();
+  assert.equal((await k.workflows.list({ project_id: "p1" })).workflows[0].id, "w1");
+  assert.equal((await k.workflows.get("w1")).name, "Intake");
+  assert.equal((await k.workflows.run("w1", { input: { x: 1 } })).run_id, "wr1");
+  await assert.rejects(k.workflows.run("locked", { task: "q" }), (e) => e instanceof ApprovalRequiredError && e.approvalId === "ap1");
+  assert.equal((await k.workflowRuns.list({ workflow_id: "w1", status: "running", limit: 5 })).runs.length, 1);
+  assert.equal((await k.workflowRuns.get("wr1")).status, "running");
+  assert.equal((await k.workflowRuns.cancel("wr1", { reason: "stop" })).status, "cancelled");
+  const l = await log();
+  assert.match(l[0].query, /project_id=p1/);
+  const posts = l.filter((x) => x.path === "/api/v1/workflow_definitions/w1/run");
+  assert.equal(posts.length, 2);
+  assert.ok(posts[0].headers["idempotency-key"]);
+  assert.equal(posts[0].headers["idempotency-key"], posts[1].headers["idempotency-key"]);
+  assert.deepEqual(posts[0].body, { input: { x: 1 } });
+  const q = l.find((x) => x.path === "/api/v1/workflow_runs").query;
+  for (const s of ["workflow_id=w1", "status=running", "limit=5"]) assert.ok(q.includes(s), q);
+  assert.deepEqual(l.find((x) => x.path.endsWith("/cancel")).body, { reason: "stop" });
+});
+test("21 departments, brain context, api keys", async () => {
+  await reset();
+  assert.equal((await k.departments.list({ include_archived: true }))[0].name, "People");
+  assert.equal((await k.brain.context({ project_id: "p1", q: "refunds", purpose: "chat" })).metadata.purpose, "chat");
+  assert.equal((await k.apiKeys.list()).items[0].status, "active");
+  const [d, b] = await log();
+  assert.match(d.query, /include_archived=true/);
+  assert.equal(b.path, "/api/v1/brain-context");
+  for (const s of ["project_id=p1", "q=refunds", "purpose=chat"]) assert.ok(b.query.includes(s), b.query);
+});
+test("22 webhook signature", async () => {
+  const secret = "whsec_test_0123456789abcdef", t = 1764892800;
+  const body = '{"id":"00000000-0000-0000-0000-000000000001","type":"agent.run.completed"}';
+  const good = "ab34fac56210991625ac72ca96b18ad5aae67f9d8b4ef22c0949445e160ce6c6";
+  await verifyWebhookSignature(secret, `t=${t},v1=${good}`, body, { now: t });
+  await verifyWebhookSignature(secret, `t=${t},v1=${good}`, new TextEncoder().encode(body), { now: t });
+  await assert.rejects(verifyWebhookSignature(secret, `t=${t},v1=${good}`, body.replace("001", "002"), { now: t }), (e) => e instanceof WebhookSignatureError && e.code === "signature_mismatch");
+  await assert.rejects(verifyWebhookSignature(secret, `t=${t},v1=${good}`, body, { now: t + 301 }), (e) => e.code === "timestamp_out_of_tolerance");
+  await verifyWebhookSignature(secret, `t=${t},v1=${"0".repeat(64)},v1=${good}`, body, { now: t });
+  await assert.rejects(verifyWebhookSignature(secret, `v1=${good}`, body, { now: t }), (e) => e.code === "invalid_signature_header");
+});
+test("23 webhook rotation, deliveries, service grants", async () => {
+  await reset();
+  assert.equal((await k.webhooks.rotateSecret("wh1")).secret, "whsec_new");
+  assert.equal((await k.webhooks.deliveries.list("wh1")).items[0].status, "delivered");
+  assert.equal((await k.serviceGrants.list({ service_user_id: "su1", project_id: "p1" })).items.length, 1);
+  const g = { service_user_id: "su1", project_id: "p1", role: "member", expires_at: "2027-01-01T00:00:00Z" };
+  assert.equal((await k.serviceGrants.create(g)).status, "active");
+  assert.equal((await k.serviceGrants.revoke("g1")).status, "revoked");
+  const [r, , l, c, v] = await log();
+  assert.deepEqual([r.method, r.path], ["POST", "/api/v1/webhooks/wh1/rotate-secret"]);
+  for (const s of ["service_user_id=su1", "project_id=p1"]) assert.ok(l.query.includes(s), l.query);
+  assert.deepEqual([c.method, c.path, c.body], ["POST", "/api/v1/service-grants", g]);
+  assert.ok(c.headers["idempotency-key"]);
+  assert.deepEqual([v.method, v.path], ["POST", "/api/v1/service-grants/g1/revoke"]);
+});
+test("24 cursor walk", async () => {
+  await reset();
+  const ids = [];
+  for await (const p of paginate((cursor) => k.projects.list({ limit: 2, cursor }))) ids.push(p.id);
+  assert.deepEqual(ids, ["p1", "p3"]);
+  const qs = (await log()).map((x) => new URLSearchParams(x.query));
+  assert.deepEqual(qs.map((q) => [q.get("limit"), q.get("cursor")]), [["2", null], ["2", "c2"], ["2", "c3"]]);
+  assert.equal((await k.projects.list({ limit: 2, cursor: "c2" })).next_cursor, "c3");
+});
+test("25 stream of a finished run with no events ends", async () => {
+  await reset();
+  const seqs = [];
+  const t0 = Date.now();
+  for await (const e of k.runs.events("r4")) seqs.push(e.sequence);
+  assert.deepEqual(seqs, []);
+  assert.ok(Date.now() - t0 < 5000);
+  const l = await log();
+  assert.ok(l.filter((x) => x.path === "/api/v1/runs/r4/events").length <= 2);
+  assert.ok(l.some((x) => x.method === "GET" && x.path === "/api/v1/runs/r4"));
+});

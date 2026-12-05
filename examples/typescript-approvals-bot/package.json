@@ -1,0 +1,8 @@
+{
+  "name": "kavach-example-approvals-bot",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=18.3" },
+  "scripts": { "start": "node bot.mjs" },
+  "dependencies": { "kavach-ai-sdk": "file:../../typescript" }
+}

@@ -1,0 +1,134 @@
+// Writes docs/reference/<family>.md from spec/openapi.json plus the call
+// table below (each SDK's real method for each operation).
+// Run: node docs/gen-reference.mjs
+// The table must name every operation in openapi.json; the script fails otherwise.
+import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+
+const here = new URL(".", import.meta.url);
+const spec = JSON.parse(readFileSync(new URL("../spec/openapi.json", here)));
+
+// [TypeScript, Python, Go, Rust, Java, .NET]
+const CALLS = {
+  "health.health": ["k.health.get()", "k.health.get()", "c.Health.Get(ctx)", "k.health().await", "k.health().get()", "k.Health.GetAsync()"],
+  "health.live": ["k.health.live()", "k.health.live()", "c.Health.Live(ctx)", "k.health_live().await", "k.health().live()", "k.Health.LiveAsync()"],
+  "health.ready": ["k.health.ready()", "k.health.ready()", "c.Health.Ready(ctx)", "k.health_ready().await", "k.health().ready()", "k.Health.ReadyAsync()"],
+  "capabilities.catalog": ["k.capabilities.catalog()", "k.capabilities.catalog()", "c.Capabilities.Catalog(ctx)", "k.capability_catalog().await", "k.capabilities().catalog()", "k.Capabilities.CatalogAsync()"],
+  "capabilities.list": ["k.capabilities.list()", "k.capabilities.list()", "c.Capabilities.List(ctx)", "k.list_capabilities(&CursorPage::default()).await", "k.capabilities().list()", "k.Capabilities.ListAsync()"],
+  "capabilities.get": ["k.capabilities.get(id)", "k.capabilities.get(id)", "c.Capabilities.Get(ctx, id)", "k.get_capability(id).await", "k.capabilities().get(id)", "k.Capabilities.GetAsync(id)"],
+  "agents.list": ["k.agents.list({ project_id, runnable })", "k.agents.list(project_id=..., runnable=...)", "c.Agents.List(ctx, url.Values{...})", "k.list_agents(&[(\"runnable\", \"true\".into())]).await", "k.agents().list(Map.of(...))", "k.Agents.ListAsync(filters)"],
+  "agents.get": ["k.agents.get(id)", "k.agents.get(id)", "c.Agents.Get(ctx, id)", "k.get_agent(id).await", "k.agents().get(id)", "k.Agents.GetAsync(id)"],
+  "agents.versions": ["k.agents.versions(id)", "k.agents.versions(id)", "c.Agents.Versions(ctx, id)", "k.agent_versions(id, &CursorPage::default()).await", "k.agents().versions(id)", "k.Agents.VersionsAsync(id)"],
+  "agents.activity": ["k.agents.activity(id)", "k.agents.activity(id)", "c.Agents.Activity(ctx, id)", "k.agent_activity(id, &CursorPage::default()).await", "k.agents().activity(id)", "k.Agents.ActivityAsync(id)"],
+  "agents.stats": ["k.agents.stats(id)", "k.agents.stats(id)", "c.Agents.Stats(ctx, id)", "k.agent_stats(id).await", "k.agents().stats(id)", "k.Agents.StatsAsync(id)"],
+  "agents.memory": ["k.agents.memory(id, { limit, skip })", "k.agents.memory(id, limit=5, skip=10)", "c.Agents.Memory(ctx, id, kavach.Page{Limit: 5, Offset: 10}, nil)", "k.agent_memory(id, Some(5), Some(10), &[]).await", "k.agents().memory(id, 5, 10)", "k.Agents.MemoryAsync(id, limit: 5, skip: 10)"],
+  "agents.runtime_tools": ["k.agents.runtimeTools()", "k.agents.runtime_tools()", "c.Agents.RuntimeTools(ctx)", "k.runtime_tools().await", "k.agents().runtimeTools()", "k.Agents.RuntimeToolsAsync()"],
+  "agents.run": ["k.agents.run(id, { task }, { idempotencyKey })", "k.agents.run(id, task, idempotency_key=...)", "c.Agents.Run(ctx, id, kavach.RunRequest{Task: task})", "k.run_agent(id, &RunRequest::new(task), None).await", "k.agents().run(id, Kavach.task(task), null)", "k.Agents.RunAsync(id, new RunRequest(task))"],
+  "runs.list": ["k.runs.list({ limit, offset })", "k.runs.list(limit=5, offset=10)", "c.Runs.List(ctx, kavach.Page{Limit: 5, Offset: 10}, nil)", "k.list_runs(Some(5), Some(10), &[]).await", "k.runs().list(5, 10, null)", "k.Runs.ListAsync(limit: 5, offset: 10)"],
+  "runs.get": ["k.runs.get(id)", "k.runs.get(id)", "c.Runs.Get(ctx, id)", "k.get_run(id).await", "k.runs().get(id)", "k.Runs.GetAsync(id)"],
+  "runs.cancel": ["k.runs.cancel(id)", "k.runs.cancel(id)", "c.Runs.Cancel(ctx, id)", "k.cancel_run(id).await", "k.runs().cancel(id)", "k.Runs.CancelAsync(id)"],
+  "runs.trace": ["k.runs.trace(id)", "k.runs.trace(id)", "c.Runs.Trace(ctx, id)", "k.run_trace(id).await", "k.runs().trace(id)", "k.Runs.TraceAsync(id)"],
+  "runs.brain_context": ["k.runs.brainContext(id)", "k.runs.brain_context(id)", "c.Runs.BrainContext(ctx, id)", "k.run_brain_context(id).await", "k.runs().brainContext(id)", "k.Runs.BrainContextAsync(id)"],
+  "runs.events": ["for await (const e of k.runs.events(id))", "for e in k.runs.events(id):", "c.Runs.Events(ctx, id, 0, fn)", "k.run_events(id, None).next().await", "k.runs().events(id, null, ev -> true)", "await foreach (var e in k.Runs.EventsAsync(id))"],
+  "artifacts.list": ["k.artifacts.list({ run_id })", "k.artifacts.list(run_id=...)", "c.Artifacts.List(ctx, kavach.Page{}, url.Values{\"run_id\": {id}})", "k.list_artifacts(None, None, &[(\"run_id\", id.into())]).await", "k.artifacts().list(null, null, Map.of(\"run_id\", id))", "k.Artifacts.ListAsync(filters: ...)"],
+  "artifacts.get": ["k.artifacts.get(id)", "k.artifacts.get(id)", "c.Artifacts.Get(ctx, id)", "k.get_artifact(id).await", "k.artifacts().get(id)", "k.Artifacts.GetAsync(id)"],
+  "artifacts.content": ["k.artifacts.content(id) // Response", "k.artifacts.content(id)  # bytes", "c.Artifacts.Content(ctx, id) // io.ReadCloser", "k.artifact_content(id).await // Vec<u8>", "k.artifacts().content(id) // byte[]", "k.Artifacts.ContentAsync(id) // byte[]"],
+  "projects.list": ["k.projects.list({ limit, cursor })", "k.projects.list(limit=..., cursor=...)", "c.Projects.List(ctx, kavach.CursorPage{Limit: 100, Cursor: next})", "k.list_projects(&CursorPage { limit: Some(100), cursor }).await", "k.projects().list(100, cursor)", "k.Projects.ListAsync(100, cursor)"],
+  "projects.get": ["k.projects.get(id)", "k.projects.get(id)", "c.Projects.Get(ctx, id)", "k.get_project(id).await", "k.projects().get(id)", "k.Projects.GetAsync(id)"],
+  "governance.approvals.list": ["k.governance.approvals.list()", "k.governance.approvals.list()", "c.Governance.Approvals.List(ctx)", "k.list_approvals(&CursorPage::default()).await", "k.governance().listApprovals()", "k.Governance.ListApprovalsAsync()"],
+  "governance.approvals.get": ["k.governance.approvals.get(id)", "k.governance.approvals.get(id)", "c.Governance.Approvals.Get(ctx, id)", "k.get_approval(id).await", "k.governance().getApproval(id)", "k.Governance.GetApprovalAsync(id)"],
+  "governance.approvals.decide": ["k.governance.approvals.decide(id, \"approved\", { reason })", "k.governance.approvals.decide(id, \"approved\", reason=...)", "c.Governance.Approvals.Decide(ctx, id, \"approved\", reason)", "k.decide_approval(id, \"approved\", Some(reason)).await", "k.governance().decide(id, \"approved\", reason)", "k.Governance.DecideAsync(id, \"approved\", reason)"],
+  "governance.approvals.status": ["k.governance.approvals.status(id) / .wait(id)", "k.governance.approvals.status(id) / .wait(id)", "c.Governance.Approvals.Status(ctx, id) / .Wait(ctx, id, interval)", "k.approval_status(id).await / k.wait_for_approval(id, interval).await", "k.governance().approvalStatus(id) / .waitForApproval(id, interval, timeout)", "k.Governance.ApprovalStatusAsync(id) / .WaitForApprovalAsync(id)"],
+  "governance.policies.list": ["k.governance.policies.list()", "k.governance.policies.list()", "c.Governance.Policies(ctx)", "k.list_policies(&CursorPage::default()).await", "k.governance().listPolicies()", "k.Governance.ListPoliciesAsync()"],
+  "governance.approval_rules.list": ["k.governance.approvalRules.list()", "k.governance.approval_rules.list()", "c.Governance.ApprovalRules(ctx)", "k.list_approval_rules(&CursorPage::default()).await", "k.governance().listApprovalRules()", "k.Governance.ListApprovalRulesAsync()"],
+  "governance.consents.me": ["k.governance.consents.me()", "k.governance.my_consents()", "c.Governance.MyConsents(ctx)", "k.my_consents().await", "k.governance().myConsents()", "k.Governance.MyConsentsAsync()"],
+  "governance.compliance_report": ["k.governance.complianceReport()", "k.governance.compliance_report()", "c.Governance.ComplianceReport(ctx)", "k.compliance_report().await", "k.governance().complianceReport()", "k.Governance.ComplianceReportAsync()"],
+  "org_memory.list": ["k.orgMemory.list()", "k.org_memory.list()", "c.OrgMemory.List(ctx)", "k.list_org_memory(&CursorPage::default()).await", "k.orgMemory().list()", "k.OrgMemory.ListAsync()"],
+  "org_memory.propose": ["k.orgMemory.propose(body, { idempotencyKey })", "k.org_memory.propose(body, idempotency_key=...)", "c.OrgMemory.Propose(ctx, body, key)", "k.propose_org_memory(&body, Some(key)).await", "k.orgMemory().propose(body, key)", "k.OrgMemory.ProposeAsync(body, key)"],
+  "org_memory.get": ["k.orgMemory.get(id)", "k.org_memory.get(id)", "c.OrgMemory.Get(ctx, id)", "k.get_org_memory(id).await", "k.orgMemory().get(id)", "k.OrgMemory.GetAsync(id)"],
+  "org_memory.pending": ["k.orgMemory.pending()", "k.org_memory.pending()", "c.OrgMemory.Pending(ctx)", "k.pending_org_memory(&CursorPage::default()).await", "k.orgMemory().pending()", "k.OrgMemory.PendingAsync()"],
+  "me.agent_memories.list": ["k.me.agentMemories.list()", "k.me.agent_memories.list()", "c.Me.AgentMemories.List(ctx, \"\")", "k.list_my_agent_memories(None, &CursorPage::default()).await", "k.myAgentMemories().list()", "k.MyAgentMemories.ListAsync()"],
+  "me.agent_memories.forget": ["k.me.agentMemories.forget(id)", "k.me.agent_memories.forget(id)", "c.Me.AgentMemories.Forget(ctx, id, nil)", "k.forget_agent_memory(id).await", "k.myAgentMemories().forget(id)", "k.MyAgentMemories.ForgetAsync(id)"],
+  "me.agent_memories.keep": ["k.me.agentMemories.keep(id)", "k.me.agent_memories.keep(id)", "c.Me.AgentMemories.Keep(ctx, id, nil)", "k.keep_agent_memory(id).await", "k.myAgentMemories().keep(id)", "k.MyAgentMemories.KeepAsync(id)"],
+  "me.agent_memories.restore": ["k.me.agentMemories.restore(id)", "k.me.agent_memories.restore(id)", "c.Me.AgentMemories.Restore(ctx, id, nil)", "k.restore_agent_memory(id).await", "k.myAgentMemories().restore(id)", "k.MyAgentMemories.RestoreAsync(id)"],
+  "mcp.servers.list": ["k.mcpServers.list(projectId)", "k.mcp_servers.list(project_id)", "c.MCPServers.List(ctx, projectID)", "k.list_mcp_servers(project_id).await", "k.listMcpServers(projectId)", "k.ListMcpServersAsync(projectId)"],
+  "a2ui.catalog": ["k.a2ui.catalog()", "k.a2ui.catalog()", "c.A2UI.Catalog(ctx)", "k.a2ui_catalog().await", "k.a2ui().catalog()", "k.A2ui.CatalogAsync()"],
+  "a2ui.interactions": ["k.a2ui.interact(body, { idempotencyKey })", "k.a2ui.interact(body, idempotency_key=...)", "c.A2UI.Interact(ctx, body, key)", "k.a2ui_interact(&body, Some(key)).await", "k.a2ui().interact(body, key)", "k.A2ui.InteractAsync(body, key)"],
+  "webhooks.list": ["k.webhooks.list()", "k.webhooks.list()", "c.Webhooks.List(ctx)", "k.list_webhooks(&CursorPage::default()).await", "k.webhooks().list()", "k.Webhooks.ListAsync()"],
+  "webhooks.create": ["k.webhooks.create(body, { idempotencyKey })", "k.webhooks.create(body, idempotency_key=...)", "c.Webhooks.Create(ctx, body, key)", "k.create_webhook(&body, Some(key)).await", "k.webhooks().create(body, key)", "k.Webhooks.CreateAsync(body, key)"],
+  "webhooks.get": ["k.webhooks.get(id)", "k.webhooks.get(id)", "c.Webhooks.Get(ctx, id)", "k.get_webhook(id).await", "k.webhooks().get(id)", "k.Webhooks.GetAsync(id)"],
+  "events.snapshot": ["k.events.snapshot()", "k.events.snapshot()", "c.Events.Snapshot(ctx)", "k.events_snapshot(&CursorPage::default()).await", "k.eventsSnapshot()", "k.EventsSnapshotAsync()"],
+  "workflows.list": ["k.workflows.list({ project_id })", "k.workflows.list(project_id=...)", "c.Workflows.List(ctx, url.Values{\"project_id\": {id}})", "k.list_workflows(&[(\"project_id\", id.into())]).await", "k.workflows().list(Map.of(\"project_id\", id))", "k.Workflows.ListAsync(filters)"],
+  "workflows.get": ["k.workflows.get(id)", "k.workflows.get(id)", "c.Workflows.Get(ctx, id)", "k.get_workflow(id).await", "k.workflows().get(id)", "k.Workflows.GetAsync(id)"],
+  "workflows.run": ["k.workflows.run(id, { input }, { idempotencyKey })", "k.workflows.run(id, input=..., idempotency_key=...)", "c.Workflows.Run(ctx, id, kavach.WorkflowRunRequest{Input: in})", "k.run_workflow(id, &json!({\"input\": in}), None).await", "k.workflows().run(id, body, null)", "k.Workflows.RunAsync(id, new WorkflowRunRequest { Input = in })"],
+  "workflow_runs.list": ["k.workflowRuns.list({ workflow_id, status, limit })", "k.workflow_runs.list(workflow_id=..., status=..., limit=5)", "c.WorkflowRuns.List(ctx, url.Values{...})", "k.list_workflow_runs(&[(\"workflow_id\", id.into())]).await", "k.workflowRuns().list(Map.of(...))", "k.WorkflowRuns.ListAsync(filters)"],
+  "workflow_runs.get": ["k.workflowRuns.get(id)", "k.workflow_runs.get(id)", "c.WorkflowRuns.Get(ctx, id)", "k.get_workflow_run(id).await", "k.workflowRuns().get(id)", "k.WorkflowRuns.GetAsync(id)"],
+  "workflow_runs.cancel": ["k.workflowRuns.cancel(id, { reason })", "k.workflow_runs.cancel(id, reason=...)", "c.WorkflowRuns.Cancel(ctx, id, reason)", "k.cancel_workflow_run(id, Some(reason)).await", "k.workflowRuns().cancel(id, reason)", "k.WorkflowRuns.CancelAsync(id, reason)"],
+  "departments.list": ["k.departments.list({ include_archived })", "k.departments.list(include_archived=True)", "c.Departments.List(ctx, includeArchived)", "k.list_departments(include_archived).await", "k.departments().list(includeArchived)", "k.Departments.ListAsync(includeArchived)"],
+  "brain.context": ["k.brain.context({ project_id, q, purpose })", "k.brain.context(project_id=..., q=..., purpose=...)", "c.Brain.Context(ctx, url.Values{...})", "k.brain_context(&[(\"q\", q.into())]).await", "k.brain().context(Map.of(...))", "k.Brain.ContextAsync(filters)"],
+  "webhooks.rotate_secret": ["k.webhooks.rotateSecret(id)", "k.webhooks.rotate_secret(id)", "c.Webhooks.RotateSecret(ctx, id)", "k.rotate_webhook_secret(id).await", "k.webhooks().rotateSecret(id)", "k.Webhooks.RotateSecretAsync(id)"],
+  "webhooks.deliveries.list": ["k.webhooks.deliveries.list(id)", "k.webhooks.deliveries.list(id)", "c.Webhooks.Deliveries.List(ctx, id)", "k.list_webhook_deliveries(id).await", "k.webhooks().listDeliveries(id)", "k.Webhooks.ListDeliveriesAsync(id)"],
+  "service_grants.list": ["k.serviceGrants.list({ service_user_id, project_id })", "k.service_grants.list(service_user_id=..., project_id=...)", "c.ServiceGrants.List(ctx, url.Values{...})", "k.list_service_grants(&[(\"project_id\", id.into())]).await", "k.serviceGrants().list(serviceUserId, projectId)", "k.ServiceGrants.ListAsync(serviceUserId, projectId)"],
+  "service_grants.create": ["k.serviceGrants.create({ service_user_id, project_id, role, expires_at })", "k.service_grants.create(service_user_id=..., project_id=..., role=\"member\", expires_at=...)", "c.ServiceGrants.Create(ctx, kavach.ServiceGrantRequest{...})", "k.create_service_grant(&body, None).await", "k.serviceGrants().create(body, null)", "k.ServiceGrants.CreateAsync(body)"],
+  "service_grants.revoke": ["k.serviceGrants.revoke(id)", "k.service_grants.revoke(id)", "c.ServiceGrants.Revoke(ctx, id)", "k.revoke_service_grant(id).await", "k.serviceGrants().revoke(id)", "k.ServiceGrants.RevokeAsync(id)"],
+  "api_keys.list": ["k.apiKeys.list()", "k.api_keys.list()", "c.APIKeys.List(ctx)", "k.list_api_keys(&CursorPage::default()).await", "k.apiKeys().list()", "k.ApiKeys.ListAsync()"],
+};
+const LANGS = ["TypeScript", "Python", "Go", "Rust", "Java", ".NET"];
+const TITLES = { health: "Health", capabilities: "Capabilities", agents: "Agents", runs: "Runs", artifacts: "Artifacts", projects: "Projects", governance: "Governance", org_memory: "Organisation memory", me: "My agent memories", mcp: "MCP servers", a2ui: "A2UI", webhooks: "Webhooks", events: "Domain events", workflows: "Workflows", workflow_runs: "Workflow runs", departments: "Departments", brain: "Brain context", api_keys: "API keys", service_grants: "Service grants" };
+
+const schemaText = (s) => {
+  if (!s) return "-";
+  if (s.$ref) return "`" + s.$ref.split("/").pop() + "`";
+  if (s.type === "array") return "array of " + schemaText(s.items);
+  const props = Object.keys(s.properties ?? {});
+  if (s.type === "object" && props.length)
+    return "object: " + props.slice(0, 12).map((k) => "`" + k + "`").join(", ") + (props.length > 12 ? ", ..." : "");
+  if (s.anyOf || s.oneOf) return (s.anyOf || s.oneOf).map(schemaText).join(" or ");
+  return s.type ? "`" + [].concat(s.type).join(" | ") + "`" : "JSON";
+};
+const cell = (t) => t.replace(/\|/g, "\\|");
+
+const families = {};
+const seen = new Set();
+for (const [path, ops] of Object.entries(spec.paths))
+  for (const [method, op] of Object.entries(ops)) {
+    if (!CALLS[op.operationId]) throw new Error(`no call table entry for ${op.operationId}`);
+    seen.add(op.operationId);
+    (families[op.tags[0]] ??= []).push({ path, method: method.toUpperCase(), op });
+  }
+for (const id of Object.keys(CALLS)) if (!seen.has(id)) throw new Error(`call table names unknown operation ${id}`);
+
+mkdirSync(new URL("reference/", here), { recursive: true });
+const banner = "Generated from `spec/openapi.json` by `docs/gen-reference.mjs`. Do not edit by hand.";
+const index = ["# API reference", "", banner, "",
+  "Base URL: `" + spec.servers[0].url + "`. Every operation needs `Authorization: Bearer <key>` except health.", "",
+  "| Family | Operations |", "|---|---|"];
+for (const [tag, list] of Object.entries(families)) {
+  const out = [`# ${TITLES[tag] ?? tag}`, "", banner, ""];
+  for (const { path, method, op } of list) {
+    const ok = Object.entries(op.responses).find(([c]) => c.startsWith("2"));
+    out.push(`## \`${op.operationId}\``, "", `\`${method} ${path}\``, "", op.summary, "");
+    out.push(`- Stability: ${op["x-kavach-stability"] === "PUBLIC_STABLE" ? "stable within v0 (see [stability](../stability.md))" : "**experimental**: may change in any release"}`);
+    out.push(`- Auth: ${tag === "health" ? "none" : "API key"}`);
+    const params = (op.parameters ?? []).filter((p) => p.in !== "header" || p.name === "Idempotency-Key");
+    if (params.length) out.push("- Parameters: " + params.map((p) => `\`${p.name}\` (${p.in}${p.required ? ", required" : ""})`).join(", "));
+    const body = op.requestBody?.content?.["application/json"]?.schema;
+    if (body) out.push("- Request body: " + schemaText(body));
+    if (ok) out.push(`- Response ${ok[0]}: ` + (ok[1].content?.["text/event-stream"] ? "`text/event-stream` of `RunEvent`" : schemaText(ok[1].content?.["application/json"]?.schema)));
+    out.push("- Errors: `Error` envelope (see [errors](../concepts/errors.md))", "", "| Language | Call |", "|---|---|");
+    CALLS[op.operationId].forEach((c, i) => out.push(`| ${LANGS[i]} | \`${cell(c)}\` |`));
+    out.push("");
+  }
+  writeFileSync(new URL(`reference/${tag}.md`, here), out.join("\n"));
+  index.push(`| [${TITLES[tag] ?? tag}](${tag}.md) | ${list.map((x) => "`" + x.op.operationId + "`").join(", ")} |`);
+}
+index.push("", "## Shared schemas", "");
+for (const [name, sc] of Object.entries(spec.components.schemas)) {
+  index.push(`### ${name}`, "");
+  if (sc.description) index.push(sc.description, "");
+  index.push("| Field | Type | Notes |", "|---|---|---|");
+  for (const [f, v] of Object.entries(sc.properties ?? {}))
+    index.push(`| \`${f}\` | ${cell(schemaText(v))}${v.enum ? ": " + v.enum.map((e) => "`" + e + "`").join(", ") : ""} | ${(sc.required ?? []).includes(f) ? "required. " : ""}${v.description ?? ""} |`);
+  index.push("");
+}
+writeFileSync(new URL("reference/README.md", here), index.join("\n") + "\n");
+console.log(`wrote ${Object.keys(families).length} reference pages`);

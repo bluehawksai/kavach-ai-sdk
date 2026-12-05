@@ -1,0 +1,547 @@
+//! Official Rust SDK for the Kavach governed agent platform (preview).
+//!
+//! ```no_run
+//! # async fn demo() -> kavach_ai_sdk::Result<()> {
+//! let k = kavach_ai_sdk::Kavach::from_env()?;
+//! let run = k.run_agent("AGENT_ID", &kavach_ai_sdk::RunRequest::new("Summarise yesterday's incidents"), None).await?;
+//! let mut events = k.run_events(&run.run_id, None);
+//! while let Some(ev) = events.next().await? { println!("{} {}", ev.event_type, ev.payload); }
+//! # Ok(()) }
+//! ```
+mod auth;
+mod error;
+mod models;
+mod paging;
+
+pub use auth::{new_traceparent, ApiKey, ClientCredentials, CredentialProvider, RequestLog};
+pub use error::{Error, Result};
+pub use models::*;
+pub use paging::{paginate, verify_webhook_signature, CursorPage, Paged, WEBHOOK_TOLERANCE};
+
+use futures_util::StreamExt;
+use rand::Rng;
+use reqwest::{header::HeaderMap, Method, StatusCode};
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use serde_json::Value;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+pub const DEFAULT_BASE_URL: &str = "https://api.bluehawks.ai/api/v1";
+const STREAM_END: [&str; 4] = ["run.completed", "run.failed", "run.cancelled", "run.approval.required"];
+
+/// A list response. `truncated` means the server cap was hit and more rows may exist.
+#[derive(Debug, Clone, Deserialize)]
+pub struct ListEnvelope<T = Value> {
+    pub items: Vec<T>,
+    #[serde(default)]
+    pub returned: Option<u64>,
+    #[serde(default)]
+    pub limit: Option<u64>,
+    #[serde(default)]
+    pub total: Option<u64>,
+    #[serde(default)]
+    pub truncated: bool,
+    #[serde(default)]
+    pub ordering: Option<String>,
+    /// How to read past a truncated list, when the server says.
+    #[serde(default)]
+    pub continuation: Option<String>,
+    /// Pass as [`CursorPage::cursor`] to read the next page; `None` on the last page.
+    #[serde(default)]
+    pub next_cursor: Option<String>,
+}
+
+/// Decodes a parsed response into a model.
+fn de<T: DeserializeOwned>(v: Value) -> Result<T> {
+    serde_json::from_value(v).map_err(|e| Error::transport(format!("unexpected response shape: {e}")))
+}
+
+/// Body of [`Kavach::run_agent`]. `model` is an assertion: it must equal the released model.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct RunRequest {
+    pub task: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_steps: Option<u32>,
+    /// Choose the run id up front, so the run's events can be streamed while it executes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub run_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub deployment_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub composition_version_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub retry_of_run_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub release_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent_version_id: Option<String>,
+}
+
+impl RunRequest {
+    pub fn new(task: impl Into<String>) -> Self { Self { task: task.into(), ..Default::default() } }
+}
+
+/// What a finished run returns. `raw` holds every field the server sent.
+#[derive(Debug, Clone, Deserialize)]
+pub struct RunResult {
+    pub run_id: String,
+    pub trace_id: String,
+    /// completed | max_steps_exhausted | budget_exhausted | model_failed
+    pub stop_reason: String,
+    #[serde(default)]
+    pub answer: Option<String>,
+    #[serde(default)]
+    pub steps: Option<u64>,
+    #[serde(default)]
+    pub model: Option<String>,
+    #[serde(skip)]
+    pub raw: Value,
+}
+
+/// One event of a run's stream. `sequence` is the resume cursor.
+#[derive(Debug, Clone, Deserialize)]
+pub struct RunEvent {
+    pub id: String,
+    #[serde(rename = "type")]
+    pub event_type: String,
+    #[serde(default)]
+    pub version: i32,
+    pub run_id: String,
+    pub sequence: i64,
+    pub timestamp: String,
+    #[serde(default)]
+    pub correlation_id: Option<String>,
+    #[serde(default)]
+    pub trace_id: Option<String>,
+    pub payload: Value,
+}
+
+type TraceparentHook = Arc<dyn Fn() -> Option<String> + Send + Sync>;
+type LogHook = Arc<dyn Fn(&RequestLog) + Send + Sync>;
+
+/// Client for the Kavach public API. Cheap to clone.
+#[derive(Clone)]
+pub struct Kavach {
+    base_url: String,
+    credentials: Arc<dyn CredentialProvider>,
+    http: reqwest::Client,
+    traceparent: Option<TraceparentHook>,
+    logger: Option<LogHook>,
+    pub max_retries: u32,
+}
+
+/// Builds a [`Kavach`] with credentials, transport, timeouts, trace and log hooks.
+#[derive(Default)]
+pub struct KavachBuilder {
+    api_key: Option<String>,
+    base_url: Option<String>,
+    credentials: Option<Arc<dyn CredentialProvider>>,
+    http: Option<reqwest::Client>,
+    timeout: Option<Duration>,
+    connect_timeout: Option<Duration>,
+    traceparent: Option<TraceparentHook>,
+    logger: Option<LogHook>,
+    max_retries: Option<u32>,
+}
+
+impl KavachBuilder {
+    pub fn api_key(mut self, k: impl Into<String>) -> Self { self.api_key = Some(k.into()); self }
+    pub fn base_url(mut self, u: impl Into<String>) -> Self { self.base_url = Some(u.into()); self }
+    /// Replaces the API key, e.g. with [`ClientCredentials`].
+    pub fn credentials(mut self, p: impl CredentialProvider + 'static) -> Self { self.credentials = Some(Arc::new(p)); self }
+    /// Your own client: proxy and TLS settings live there. `timeout`/`connect_timeout` then do not apply.
+    pub fn http_client(mut self, c: reqwest::Client) -> Self { self.http = Some(c); self }
+    /// Whole-request timeout (default 120 s). Streams are exempt.
+    pub fn timeout(mut self, d: Duration) -> Self { self.timeout = Some(d); self }
+    pub fn connect_timeout(mut self, d: Duration) -> Self { self.connect_timeout = Some(d); self }
+    /// Returns the W3C traceparent per request; `None` sends a fresh one.
+    pub fn traceparent(mut self, f: impl Fn() -> Option<String> + Send + Sync + 'static) -> Self { self.traceparent = Some(Arc::new(f)); self }
+    /// Debug hook: method, path, status and duration of each attempt. Never headers or bodies.
+    pub fn logger(mut self, f: impl Fn(&RequestLog) + Send + Sync + 'static) -> Self { self.logger = Some(Arc::new(f)); self }
+    pub fn max_retries(mut self, n: u32) -> Self { self.max_retries = Some(n); self }
+
+    /// Falls back to `KAVACH_API_KEY` and `KAVACH_BASE_URL`.
+    pub fn build(self) -> Result<Kavach> {
+        let credentials: Arc<dyn CredentialProvider> = match (self.credentials, self.api_key.or_else(|| std::env::var("KAVACH_API_KEY").ok())) {
+            (Some(c), _) => c,
+            (None, Some(k)) => Arc::new(ApiKey::new(k)),
+            (None, None) => return Err(Error { status: None, code: Some("missing_api_key".into()), message: "set KAVACH_API_KEY".into(), body: Value::Null, request_id: None }),
+        };
+        let http = match self.http {
+            Some(h) => h,
+            None => {
+                let mut b = reqwest::Client::builder().timeout(self.timeout.unwrap_or(Duration::from_secs(120)));
+                if let Some(c) = self.connect_timeout { b = b.connect_timeout(c); }
+                b.build().map_err(|e| Error::transport(format!("http client: {e}")))?
+            }
+        };
+        let base = self.base_url.or_else(|| std::env::var("KAVACH_BASE_URL").ok()).unwrap_or_else(|| DEFAULT_BASE_URL.into());
+        Ok(Kavach { base_url: base.trim_end_matches('/').to_owned(), credentials, http, traceparent: self.traceparent, logger: self.logger, max_retries: self.max_retries.unwrap_or(3) })
+    }
+}
+
+pub(crate) fn enc(s: &str) -> String {
+    s.bytes()
+        .map(|b| if b.is_ascii_alphanumeric() || b"-._~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") })
+        .collect()
+}
+
+fn backoff(attempt: u32) -> Duration {
+    let ms = (500.0 * 2f64.powi(attempt as i32)).min(8000.0) * rand::thread_rng().gen_range(0.5..1.0);
+    Duration::from_millis(ms as u64)
+}
+
+impl Kavach {
+    pub fn new(api_key: impl Into<String>, base_url: impl Into<String>) -> Self {
+        Self::builder().api_key(api_key).base_url(base_url).build().expect("tls backend")
+    }
+
+    pub fn builder() -> KavachBuilder { KavachBuilder::default() }
+
+    /// Reads `KAVACH_API_KEY` and, optionally, `KAVACH_BASE_URL`.
+    pub fn from_env() -> Result<Self> {
+        Self::builder().build()
+    }
+
+    async fn send(&self, method: Method, path: &str, query: &[(&str, String)], body: Option<&Value>, headers: HeaderMap, timeout: bool) -> Result<reqwest::Response> {
+        // Retrying is safe only when a repeat cannot cause a second effect.
+        let retryable = method == Method::GET || headers.contains_key("idempotency-key");
+        let mut attempt = 0;
+        let traceparent = self.traceparent.as_ref().and_then(|f| f()).unwrap_or_else(new_traceparent);
+        let mut token = self.credentials.token(false).await?;
+        let mut refreshed = false;
+        loop {
+            let mut req = self.http.request(method.clone(), format!("{}{}", self.base_url, path))
+                .bearer_auth(&token)
+                .header("traceparent", &traceparent)
+                .header("accept", "application/json")
+                .header("user-agent", format!("kavach-sdk-rust/{VERSION}"))
+                .headers(headers.clone())
+                .query(query);
+            if let Some(b) = body { req = req.json(b); }
+            if !timeout { req = req.timeout(Duration::from_secs(24 * 3600)); }
+            let started = Instant::now();
+            let sent = req.send().await;
+            if let Some(log) = &self.logger {
+                log(&RequestLog { method: method.to_string(), path: path.to_owned(), status: sent.as_ref().ok().map(|r| r.status().as_u16()), duration: started.elapsed(), attempt });
+            }
+            let res = match sent {
+                Ok(r) => r,
+                Err(_) if retryable && attempt < self.max_retries => { tokio::time::sleep(backoff(attempt)).await; attempt += 1; continue; }
+                Err(e) => return Err(Error::transport(format!("request failed: {e}"))),
+            };
+            if res.status().is_success() { return Ok(res); }
+            let status = res.status();
+            // A 401 executed nothing: refresh the credential once and repeat.
+            if status == StatusCode::UNAUTHORIZED && !refreshed {
+                refreshed = true;
+                let fresh = self.credentials.token(true).await?;
+                if fresh != token { token = fresh; continue; }
+            }
+            let retry_after = res.headers().get("retry-after").and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<u64>().ok());
+            let rid = res.headers().get("x-request-id").and_then(|v| v.to_str().ok()).map(str::to_owned);
+            let text = res.text().await.unwrap_or_default();
+            let body = serde_json::from_str(&text).unwrap_or(Value::String(text));
+            let err = Error::from_response(status.as_u16(), body, rid);
+            let in_progress = status == StatusCode::CONFLICT && err.code.as_deref() == Some("idempotency_key_in_progress");
+            let retry_status = matches!(status.as_u16(), 429 | 502 | 503 | 504);
+            if retryable && attempt < self.max_retries && (retry_status || in_progress) {
+                tokio::time::sleep(retry_after.map(Duration::from_secs).unwrap_or_else(|| backoff(attempt))).await;
+                attempt += 1;
+                continue;
+            }
+            return Err(err);
+        }
+    }
+
+    /// Call any endpoint and return parsed JSON. Use for operations not wrapped yet.
+    pub async fn request(&self, method: Method, path: &str, query: &[(&str, String)], body: Option<&Value>, idempotency_key: Option<&str>) -> Result<Value> {
+        let mut h = HeaderMap::new();
+        if let Some(k) = idempotency_key {
+            h.insert("idempotency-key", k.parse().map_err(|_| Error::transport("invalid idempotency key"))?);
+        }
+        let res = self.send(method, path, query, body, h, true).await?;
+        let text = res.text().await.map_err(|e| Error::transport(e.to_string()))?;
+        Ok(if text.is_empty() { Value::Object(Default::default()) } else { serde_json::from_str(&text).map_err(|e| Error::transport(format!("invalid JSON: {e}")))? })
+    }
+
+    async fn get(&self, path: &str) -> Result<Value> { self.request(Method::GET, path, &[], None, None).await }
+    async fn list<T: DeserializeOwned>(&self, path: &str, query: &[(&str, String)]) -> Result<ListEnvelope<T>> {
+        serde_json::from_value(self.request(Method::GET, path, query, None, None).await?).map_err(|e| Error::transport(format!("unexpected list shape: {e}")))
+    }
+    async fn post(&self, path: &str, body: &Value, idempotency_key: Option<&str>) -> Result<Value> {
+        self.request(Method::POST, path, &[], Some(body), idempotency_key).await
+    }
+
+    // ── health ───────────────────────────────────────────────────────────
+    pub async fn health(&self) -> Result<Health> { self.get("/health").await.and_then(de) }
+    pub async fn health_live(&self) -> Result<HealthLive> { self.get("/health/live").await.and_then(de) }
+    pub async fn health_ready(&self) -> Result<HealthReady> { self.get("/health/ready").await.and_then(de) }
+
+    // ── capabilities ─────────────────────────────────────────────────────
+    pub async fn capability_catalog(&self) -> Result<CapabilityCatalog> { self.get("/capability-catalog").await.and_then(de) }
+    pub async fn list_capabilities(&self, page: &CursorPage) -> Result<ListEnvelope<Capability>> { self.list("/capabilities", &page.query()).await }
+    pub async fn get_capability(&self, id: &str) -> Result<Capability> { self.get(&format!("/capabilities/{}", enc(id))).await.and_then(de) }
+
+    // ── agents ───────────────────────────────────────────────────────────
+    /// `filters`: project_id, runnable, limit, cursor.
+    pub async fn list_agents(&self, filters: &[(&str, String)]) -> Result<ListEnvelope<Agent>> { self.list("/agents", filters).await }
+    pub async fn get_agent(&self, id: &str) -> Result<Agent> { self.get(&format!("/agents/{}", enc(id))).await.and_then(de) }
+    pub async fn agent_versions(&self, id: &str, page: &CursorPage) -> Result<ListEnvelope<AgentVersion>> { self.list(&format!("/agents/{}/versions", enc(id)), &page.query()).await }
+    pub async fn agent_activity(&self, id: &str, page: &CursorPage) -> Result<ListEnvelope<Value>> { self.list(&format!("/agents/{}/activity", enc(id)), &page.query()).await }
+    pub async fn agent_stats(&self, id: &str) -> Result<AgentStats> { self.get(&format!("/agents/{}/stats", enc(id))).await.and_then(de) }
+    /// Pages with `limit` and `skip`. `filters`: aspect, memory_type, project_id.
+    pub async fn agent_memory(&self, id: &str, limit: Option<u32>, skip: Option<u32>, filters: &[(&str, String)]) -> Result<ListEnvelope<AgentMemory>> {
+        let mut q: Vec<(&str, String)> = filters.to_vec();
+        if let Some(l) = limit { q.push(("limit", l.to_string())); }
+        if let Some(s) = skip { q.push(("skip", s.to_string())); }
+        self.list(&format!("/agents/{}/memory", enc(id)), &q).await
+    }
+    pub async fn runtime_tools(&self) -> Result<ListEnvelope<RuntimeTool>> { self.get("/agents/runtime-tools").await.and_then(de) }
+
+    /// Run the agent's live, evaluated release; resolves when the run ends.
+    /// Retries reuse one Idempotency-Key (generated when `None`), so they never start a second run.
+    /// [`Error::is_approval_required`] means a person must approve: [`Kavach::wait_for_approval`],
+    /// then call again with the same task.
+    pub async fn run_agent(&self, agent_id: &str, req: &RunRequest, idempotency_key: Option<&str>) -> Result<RunResult> {
+        let key = idempotency_key.map(str::to_owned).unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+        let body = serde_json::to_value(req).expect("serialisable");
+        let raw = self.post(&format!("/agents/{}/run", enc(agent_id)), &body, Some(&key)).await?;
+        let mut out: RunResult = serde_json::from_value(raw.clone()).map_err(|e| Error::transport(format!("unexpected run shape: {e}")))?;
+        out.raw = raw;
+        Ok(out)
+    }
+
+    // ── runs ─────────────────────────────────────────────────────────────
+    /// `filters` are extra query parameters the server accepts.
+    pub async fn list_runs(&self, limit: Option<u32>, offset: Option<u32>, filters: &[(&str, String)]) -> Result<ListEnvelope<RunSummary>> {
+        let mut q = page(limit, offset);
+        q.extend(filters.iter().cloned());
+        self.list("/runs", &q).await
+    }
+    pub async fn get_run(&self, id: &str) -> Result<Run> { self.get(&format!("/runs/{}", enc(id))).await.and_then(de) }
+    pub async fn run_trace(&self, id: &str) -> Result<RunTrace> { self.get(&format!("/agent-ops/operations/runs/{}/trace", enc(id))).await.and_then(de) }
+    /// Ask an executing run to stop; `run.cancelled` on the event stream confirms it.
+    pub async fn cancel_run(&self, id: &str) -> Result<CancelResult> { self.post(&format!("/runs/{}/cancel", enc(id)), &Value::Object(Default::default()), None).await.and_then(de) }
+    pub async fn run_brain_context(&self, id: &str) -> Result<BrainContext> { self.get(&format!("/runs/{}/brain-context", enc(id))).await.and_then(de) }
+
+    /// A run's events. Reconnects with Last-Event-ID after a dropped connection and ends after
+    /// a terminal event (completed, failed, cancelled) or `run.approval.required`.
+    pub fn run_events(&self, run_id: &str, last_event_id: Option<i64>) -> RunEvents {
+        RunEvents { k: self.clone(), path: format!("/runs/{}/events", enc(run_id)), last: last_event_id.map(|v| v.to_string()), res: None, buf: Vec::new(), data: Vec::new(), id: None, event: None, done: false, failures: 0 }
+    }
+
+    // ── artifacts ────────────────────────────────────────────────────────
+    /// `filters`: project_id, run_id.
+    pub async fn list_artifacts(&self, limit: Option<u32>, offset: Option<u32>, filters: &[(&str, String)]) -> Result<ListEnvelope<ArtifactSummary>> {
+        let mut q = page(limit, offset);
+        q.extend(filters.iter().cloned());
+        self.list("/artifacts", &q).await
+    }
+    pub async fn get_artifact(&self, id: &str) -> Result<Artifact> { self.get(&format!("/artifacts/{}", enc(id))).await.and_then(de) }
+    pub async fn artifact_content(&self, id: &str) -> Result<Vec<u8>> {
+        let res = self.send(Method::GET, &format!("/artifacts/{}/content", enc(id)), &[], None, HeaderMap::new(), true).await?;
+        res.bytes().await.map(|b| b.to_vec()).map_err(|e| Error::transport(e.to_string()))
+    }
+
+    // ── projects ─────────────────────────────────────────────────────────
+    pub async fn list_projects(&self, page: &CursorPage) -> Result<ListEnvelope<Project>> { self.list("/projects", &page.query()).await }
+    pub async fn get_project(&self, id: &str) -> Result<Project> { self.get(&format!("/projects/{}", enc(id))).await.and_then(de) }
+
+    // ── governance ───────────────────────────────────────────────────────
+    pub async fn list_approvals(&self, page: &CursorPage) -> Result<ListEnvelope<Approval>> { self.list("/governance/approvals", &page.query()).await }
+    pub async fn get_approval(&self, id: &str) -> Result<ApprovalDetail> { self.get(&format!("/governance/approvals/{}", enc(id))).await.and_then(de) }
+    /// Just the decision state. Readable by the person who asked, or an auditor.
+    pub async fn approval_status(&self, id: &str) -> Result<ApprovalStatus> { self.get(&format!("/governance/approvals/{}/status", enc(id))).await.and_then(de) }
+    /// Approve or deny (`"approved"` / `"denied"`). Needs an approver's role.
+    pub async fn decide_approval(&self, id: &str, decision: &str, reason: Option<&str>) -> Result<Approval> {
+        let mut body = serde_json::json!({ "decision": decision });
+        if let Some(r) = reason { body["reason"] = r.into(); }
+        self.post(&format!("/governance/approvals/{}", enc(id)), &body, None).await.and_then(de)
+    }
+    /// Poll the approval's status until it leaves `pending`. A `timeout` ends the wait with an
+    /// error coded `approval_wait_timeout`; `None` waits indefinitely.
+    pub async fn wait_for_approval(&self, id: &str, interval: Duration, timeout: Option<Duration>) -> Result<ApprovalStatus> {
+        let deadline = timeout.map(|t| std::time::Instant::now() + t);
+        loop {
+            let a = self.approval_status(id).await?;
+            if a.status.as_deref() != Some("pending") { return Ok(a); }
+            if deadline.is_some_and(|d| std::time::Instant::now() > d) {
+                return Err(Error { status: None, code: Some("approval_wait_timeout".into()), message: "timed out waiting for approval".into(), body: serde_json::to_value(&a).unwrap_or_default(), request_id: None });
+            }
+            tokio::time::sleep(interval).await;
+        }
+    }
+    pub async fn list_policies(&self, page: &CursorPage) -> Result<ListEnvelope<Policy>> { self.list("/governance/policies", &page.query()).await }
+    pub async fn list_approval_rules(&self, page: &CursorPage) -> Result<ListEnvelope<ApprovalRule>> { self.list("/governance/approval-rules", &page.query()).await }
+    pub async fn my_consents(&self) -> Result<Vec<Consent>> { self.get("/governance/consents/me").await.and_then(de) }
+    /// A JSON array of reports (decode each into [`ComplianceReport`]), or `{reports, total}` when none could be read.
+    pub async fn compliance_report(&self) -> Result<Value> { self.get("/governance/compliance-report").await }
+
+    // ── org memory ───────────────────────────────────────────────────────
+    pub async fn list_org_memory(&self, page: &CursorPage) -> Result<ListEnvelope<OrgMemoryEntry>> { self.list("/org-memory", &page.query()).await }
+    pub async fn get_org_memory(&self, id: &str) -> Result<OrgMemoryEntry> { self.get(&format!("/org-memory/{}", enc(id))).await.and_then(de) }
+    pub async fn pending_org_memory(&self, page: &CursorPage) -> Result<ListEnvelope<OrgMemoryEntry>> { self.list("/org-memory/pending", &page.query()).await }
+    /// Propose an entry; an org admin decides.
+    pub async fn propose_org_memory(&self, body: &Value, idempotency_key: Option<&str>) -> Result<OrgMemoryEntry> { self.post("/org-memory", body, idempotency_key).await.and_then(de) }
+
+    // ── my agent memories ────────────────────────────────────────────────
+    pub async fn list_my_agent_memories(&self, status: Option<&str>, page: &CursorPage) -> Result<ListEnvelope<MyAgentMemory>> {
+        let mut q = page.query();
+        if let Some(s) = status { q.push(("status", s.to_owned())); }
+        self.list("/me/agent-memories", &q).await
+    }
+    pub async fn forget_agent_memory(&self, id: &str) -> Result<MemoryActionResult> { self.post(&format!("/me/agent-memories/{}/forget", enc(id)), &Value::Object(Default::default()), None).await.and_then(de) }
+    pub async fn keep_agent_memory(&self, id: &str) -> Result<MemoryActionResult> { self.post(&format!("/me/agent-memories/{}/keep", enc(id)), &Value::Object(Default::default()), None).await.and_then(de) }
+    pub async fn restore_agent_memory(&self, id: &str) -> Result<MemoryActionResult> { self.post(&format!("/me/agent-memories/{}/restore", enc(id)), &Value::Object(Default::default()), None).await.and_then(de) }
+
+    // ── MCP, A2UI, webhooks, events ──────────────────────────────────────
+    /// `{"servers": [...]}` for one project (MCP servers belong to a project).
+    pub async fn list_mcp_servers(&self, project_id: &str) -> Result<McpServerList> { self.request(Method::GET, "/mcp-servers", &[("project_id", project_id.to_owned())], None, None).await.and_then(de) }
+    pub async fn a2ui_catalog(&self) -> Result<A2uiCatalog> { self.get("/a2ui/catalog").await.and_then(de) }
+    pub async fn a2ui_interact(&self, body: &Value, idempotency_key: Option<&str>) -> Result<Value> { self.post("/a2ui/interactions", body, idempotency_key).await }
+    pub async fn list_webhooks(&self, page: &CursorPage) -> Result<ListEnvelope<Webhook>> { self.list("/webhooks", &page.query()).await }
+    pub async fn get_webhook(&self, id: &str) -> Result<Webhook> { self.get(&format!("/webhooks/{}", enc(id))).await.and_then(de) }
+    /// Create an inbound trigger webhook. Its secret is returned once, in this response.
+    pub async fn create_webhook(&self, body: &Value, idempotency_key: Option<&str>) -> Result<WebhookCreated> { self.post("/webhooks", body, idempotency_key).await.and_then(de) }
+    /// Issue a new signing secret, returned once. Not retried: a repeat would rotate again.
+    pub async fn rotate_webhook_secret(&self, id: &str) -> Result<WebhookSecret> { self.post(&format!("/webhooks/{}/rotate-secret", enc(id)), &Value::Object(Default::default()), None).await.and_then(de) }
+    pub async fn list_webhook_deliveries(&self, id: &str) -> Result<ListEnvelope<WebhookDelivery>> { self.list(&format!("/webhooks/{}/deliveries", enc(id)), &[]).await }
+    pub async fn events_snapshot(&self, page: &CursorPage) -> Result<ListEnvelope<DomainEvent>> { self.list("/events/stream", &page.query()).await }
+
+    // ── workflows ────────────────────────────────────────────────────────
+    /// Workflow definitions you can reach, a page at a time. Filters: `project_id`, `limit`, `cursor`.
+    pub async fn list_workflows(&self, filters: &[(&str, String)]) -> Result<WorkflowList> { self.request(Method::GET, "/workflow_definitions", filters, None, None).await.and_then(de) }
+    pub async fn get_workflow(&self, id: &str) -> Result<WorkflowDefinition> { self.get(&format!("/workflow_definitions/{}", enc(id))).await.and_then(de) }
+    /// Start a run of the workflow's active version (`body`: `{"task"?, "input"?}`); returns its run id.
+    /// Retries reuse one Idempotency-Key (generated when `None`). [`Error::is_approval_required`]
+    /// means a person must approve, as with [`Kavach::run_agent`].
+    pub async fn run_workflow(&self, id: &str, body: &Value, idempotency_key: Option<&str>) -> Result<WorkflowRunStarted> {
+        let key = idempotency_key.map(str::to_owned).unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+        self.post(&format!("/workflow_definitions/{}/run", enc(id)), body, Some(&key)).await.and_then(de)
+    }
+    /// Workflow runs, newest first, a page at a time. Filters: `limit`, `cursor`, `workflow_id`, `status`, `project_id`.
+    pub async fn list_workflow_runs(&self, filters: &[(&str, String)]) -> Result<WorkflowRunList> { self.request(Method::GET, "/workflow_runs", filters, None, None).await.and_then(de) }
+    pub async fn get_workflow_run(&self, id: &str) -> Result<WorkflowRun> { self.get(&format!("/workflow_runs/{}", enc(id))).await.and_then(de) }
+    pub async fn cancel_workflow_run(&self, id: &str, reason: Option<&str>) -> Result<WorkflowRunCancelResult> {
+        let body = reason.map_or_else(|| serde_json::json!({}), |r| serde_json::json!({ "reason": r }));
+        self.post(&format!("/workflow_runs/{}/cancel", enc(id)), &body, None).await.and_then(de)
+    }
+
+    // ── organisation ─────────────────────────────────────────────────────
+    pub async fn list_departments(&self, include_archived: bool) -> Result<Vec<Department>> {
+        let q = if include_archived { vec![("include_archived", "true".to_owned())] } else { vec![] };
+        self.request(Method::GET, "/departments", &q, None, None).await.and_then(de)
+    }
+    /// The Brain context the resolver would give. Filters: `user_id`, `project_id`, `agent_id`, `q`,
+    /// `purpose` (another person's or agent's context needs an org admin).
+    pub async fn brain_context(&self, filters: &[(&str, String)]) -> Result<BrainContextResolution> { self.request(Method::GET, "/brain-context", filters, None, None).await.and_then(de) }
+    /// Your organisation's API keys: metadata and status, never the secret.
+    pub async fn list_api_keys(&self, page: &CursorPage) -> Result<ListEnvelope<ApiKeySummary>> { self.list("/api-keys", &page.query()).await }
+
+    // ── service grants (org admin) ───────────────────────────────────────
+    /// Filters: `service_user_id`, `project_id`.
+    pub async fn list_service_grants(&self, filters: &[(&str, String)]) -> Result<ListEnvelope<ServiceGrant>> { self.list("/service-grants", filters).await }
+    /// Grant a service identity a role in one project: body `{service_user_id, project_id, role, max_authority?, expires_at}`.
+    /// An Idempotency-Key is generated when `None`.
+    pub async fn create_service_grant(&self, body: &Value, idempotency_key: Option<&str>) -> Result<ServiceGrant> {
+        let key = idempotency_key.map(str::to_owned).unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+        self.post("/service-grants", body, Some(&key)).await.and_then(de)
+    }
+    /// Idempotent: revoking a revoked grant answers its current state.
+    pub async fn revoke_service_grant(&self, id: &str) -> Result<ServiceGrant> { self.post(&format!("/service-grants/{}/revoke", enc(id)), &Value::Object(Default::default()), None).await.and_then(de) }
+}
+
+fn page(limit: Option<u32>, offset: Option<u32>) -> Vec<(&'static str, String)> {
+    let mut q = Vec::new();
+    if let Some(l) = limit { q.push(("limit", l.to_string())); }
+    if let Some(o) = offset { q.push(("offset", o.to_string())); }
+    q
+}
+
+/// The event stream returned by [`Kavach::run_events`]. Call [`RunEvents::next`] until `None`.
+pub struct RunEvents {
+    k: Kavach,
+    path: String,
+    last: Option<String>,
+    res: Option<futures_util::stream::BoxStream<'static, reqwest::Result<Vec<u8>>>>,
+    // Bytes, not a String: a UTF-8 character can be split across chunks.
+    buf: Vec<u8>,
+    data: Vec<String>,
+    id: Option<String>,
+    event: Option<String>,
+    done: bool,
+    failures: u32,
+}
+
+impl RunEvents {
+    async fn run_finished(&self) -> bool {
+        let Ok(run) = self.k.get(self.path.trim_end_matches("/events")).await else { return false };
+        let status = run.get("status").and_then(Value::as_str).unwrap_or("").to_ascii_uppercase();
+        ["COMPLETED", "FAILED", "ABORTED", "GOVERNANCE_FAILED"].contains(&status.as_str())
+    }
+
+    /// The next event, or `None` once the stream has ended.
+    pub async fn next(&mut self) -> Result<Option<RunEvent>> {
+        loop {
+            if self.done { return Ok(None); }
+            // Parse any complete line already buffered.
+            while let Some(nl) = self.buf.iter().position(|&b| b == b'\n') {
+                let raw: Vec<u8> = self.buf.drain(..=nl).collect();
+                let line = String::from_utf8_lossy(&raw).trim_end_matches(['\n', '\r']).to_owned();
+                if line.is_empty() {
+                    if self.data.is_empty() { continue; }
+                    let data = std::mem::take(&mut self.data).join("\n");
+                    if self.event.take().as_deref() == Some("error") {
+                        let f: Value = serde_json::from_str(&data).unwrap_or(Value::Null);
+                        if f.get("retryable").and_then(Value::as_bool) == Some(true) {
+                            self.res = None; self.buf.clear(); self.id = None;
+                            break; // reconnect from the last event
+                        }
+                        return Err(Error { status: None, code: f.get("code").and_then(Value::as_str).map(str::to_owned),
+                            message: f.get("message").and_then(Value::as_str).unwrap_or("event stream error").to_owned(), body: f, request_id: None });
+                    }
+                    if let Some(id) = self.id.take() { self.last = Some(id); }
+                    let ev: RunEvent = serde_json::from_str(&data).map_err(|e| Error::transport(format!("bad event: {e}")))?;
+                    self.failures = 0;
+                    if STREAM_END.contains(&ev.event_type.as_str()) { self.done = true; }
+                    return Ok(Some(ev));
+                }
+                if line.starts_with(':') { continue; }
+                let (field, val) = line.split_once(':').unwrap_or((&line, ""));
+                let val = val.strip_prefix(' ').unwrap_or(val).to_owned();
+                match field { "data" => self.data.push(val), "id" => self.id = Some(val), "event" => self.event = Some(val), _ => {} }
+            }
+            if self.res.is_none() {
+                let mut h = HeaderMap::new();
+                h.insert("accept", "text/event-stream".parse().unwrap());
+                if let Some(l) = &self.last { h.insert("last-event-id", l.parse().map_err(|_| Error::transport("bad cursor"))?); }
+                match self.k.send(Method::GET, &self.path, &[], None, h, false).await {
+                    Ok(r) => self.res = Some(r.bytes_stream().map(|c| c.map(|b| b.to_vec())).boxed()),
+                    Err(e) if e.status.is_none() && self.failures < self.k.max_retries => { self.failures += 1; tokio::time::sleep(backoff(self.failures)).await; continue; }
+                    Err(e) => return Err(e),
+                }
+            }
+            match self.res.as_mut().unwrap().next().await {
+                Some(Ok(chunk)) => self.buf.extend_from_slice(&chunk),
+                other => {
+                    // Stream ended or broke: reconnect from the last event.
+                    self.res = None;
+                    self.buf.clear(); self.data.clear(); self.id = None; self.event = None;
+                    if other.is_some() {
+                        self.failures += 1;
+                        if self.failures > self.k.max_retries { return Err(Error::transport("event stream failed")); }
+                    } else if self.run_finished().await {
+                        // Ended without a terminal event: a run that finished before emitting one never will.
+                        self.done = true;
+                        continue;
+                    }
+                    tokio::time::sleep(backoff(self.failures)).await;
+                }
+            }
+        }
+    }
+}
