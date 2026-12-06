@@ -51,6 +51,7 @@ jobs:
         run: cargo publish --allow-dirty
   nuget:
     runs-on: ubuntu-latest
+    environment: production
     steps:
       - run: eval "$CHECKOUT"
       - uses: actions/setup-dotnet@v4
