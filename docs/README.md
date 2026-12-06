@@ -7,24 +7,44 @@ pass the same conformance suite.
 **Preview (v0.2).** The API surface may change before 1.0. Pin exact versions.
 Read [stability](stability.md).
 
-## Start here
+The pages go from basic to advanced. If you read only one, read the
+[Quickstart](quickstart.md).
 
-- [Getting started](getting-started.md): API keys, base URL, install, first run.
+## Getting started
 
-## Concepts
+- [Getting started](getting-started.md): install, API key, first call.
+- [Quickstart](quickstart.md): create an agent, publish it, run it, read the answer.
 
-- [Runs and releases](concepts/runs-and-releases.md): what `agents.run` executes.
-- [Approvals and governance outcomes](concepts/governance.md): 423, 403, waiting, deciding.
-- [Idempotency and retries](concepts/idempotency-and-retries.md): what is retried, and why a retry never starts a second run.
-- [Event streaming and resume](concepts/events.md): SSE, `Last-Event-ID`, cancellation.
-- [Errors](concepts/errors.md): one error type, one subclass or predicate per status.
-- [Lists, pagination and truncation](concepts/pagination.md): the list envelope.
+## Basics
+
+- [Run, stream and batch](basics/run-and-stream.md): `invoke`, `stream`, `batch`.
+- [Runs and traces](concepts/runs-and-releases.md): what a run executes, and reading it afterwards.
+- [Streaming events](concepts/events.md): SSE, `Last-Event-ID`, cancellation.
+- [Handling errors](concepts/errors.md): one error type, one subclass or predicate per status.
+- [Approvals](concepts/governance.md): 423, 403, waiting, deciding.
+
+## Guides
+
+- [Projects](guides/projects.md): where agents live, and scoping calls.
 - [Workflows](concepts/workflows.md): start, follow and cancel a workflow run.
 - [Workflow authoring](concepts/workflow-authoring.md): create, validate, publish and activate versions.
 - [MCP tools](concepts/mcp-tools.md): discover and call an approved MCP server's tools.
+- [Memory](guides/memory.md): your agent memories and organisation memory.
 - [Creative engine](concepts/creative-engine.md): import a graph, execute it, download its assets.
 - [Model factory](concepts/model-factory.md): models, adapters, gates, promotion and rollback.
-- [Webhook deliveries and signatures](concepts/webhook-signatures.md): verifying `X-Kavach-Signature`.
+
+## Integrations
+
+- [Coming from LangGraph](integrations/coming-from-langgraph.md): concepts side by side.
+- [Framework integrations](integrations/frameworks.md): LangChain, LangGraph, CrewAI, OpenAI Agents, Vercel AI SDK.
+
+## Advanced
+
+- [Authentication and service identities](advanced/authentication.md)
+- [Idempotency and retries](concepts/idempotency-and-retries.md): what is retried, and why a retry never starts a second run.
+- [Pagination](concepts/pagination.md): the list envelope.
+- [Webhooks and signatures](concepts/webhook-signatures.md): verifying `X-Kavach-Signature`.
+- [Timeouts, async clients and tracing](advanced/clients.md)
 
 ## Reference
 

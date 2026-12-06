@@ -328,4 +328,99 @@ async fn conformance_v02() {
 
     // 31
     assert_eq!(k.creative_asset_content("as1").await.unwrap(), vec![0x89, 0x50, 0x4e, 0x47, 0, 1, 2, 0xff]);
+
+    // 32
+    reset(&b).await;
+    let a = k.create_agent(&json!({"name": "Bot", "project_id": "p1"}), None).await.unwrap();
+    let u = k.update_agent("a2", &json!({"description": "d"}), None).await.unwrap();
+    assert_eq!((a.id.as_deref(), u.extra["description"].as_str()), (Some("a2"), Some("d")));
+    let l = log(&b).await;
+    assert_eq!((l[0]["path"].as_str(), &l[0]["body"]), (Some("/api/v1/agents"), &json!({"name": "Bot", "project_id": "p1"})));
+    assert_eq!((l[1]["method"].as_str(), l[1]["path"].as_str()), (Some("PUT"), Some("/api/v1/agents/a2")));
+    assert!(!h(&l[0], "idempotency-key").is_empty() && !h(&l[1], "idempotency-key").is_empty());
+
+    // 33
+    reset(&b).await;
+    let s = k.publish_agent("a2", &json!({"composition_version_id": "cv1"}), None).await.unwrap();
+    assert_eq!(s.pipeline.and_then(|p| p.id).as_deref(), Some("pl1"));
+    assert_eq!(log(&b).await[0]["body"], json!({"composition_version_id": "cv1"}));
+    assert_eq!(k.get_release_pipeline("pl1").await.unwrap().status.as_deref(), Some("running"));
+    reset(&b).await;
+    let d = k.publish_agent_and_wait("a2", &json!({"composition_version_id": "cv1"}), Duration::from_millis(1), None).await.unwrap();
+    assert_eq!(d.status.as_deref(), Some("succeeded"));
+    reset(&b).await;
+    assert_eq!(k.publish_agent_and_wait("a2", &json!({}), Duration::from_millis(1), None).await.unwrap().status.as_deref(), Some("succeeded"));
+    assert_eq!(log(&b).await[0]["body"], json!({}));
+    let e = k.publish_agent_and_wait("gated", &json!({"composition_version_id": "cv1"}), Duration::from_millis(1), None).await.unwrap_err();
+    assert!(e.is_approval_required());
+    assert_eq!(e.approval_id(), Some("pl2"));
+
+    // 34
+    reset(&b).await;
+    let body = json!({"tool": "send_email", "effect": "external", "arguments": {"to": "x"}, "project_id": "p1"});
+    let c = k.check_action(&body).await.unwrap();
+    assert_eq!((c.decision.as_deref(), c.action_id.as_deref()), (Some("allow"), Some("ga1")));
+    let r = k.report_action_result("ga1", "success", Some(Duration::from_millis(12))).await.unwrap();
+    assert_eq!(r.status.as_deref(), Some("completed"));
+    let l = log(&b).await;
+    assert_eq!((l[0]["path"].as_str(), &l[0]["body"]), (Some("/api/v1/governance/actions/check"), &body));
+    assert_eq!((l[1]["path"].as_str(), &l[1]["body"]), (Some("/api/v1/governance/actions/ga1/result"), &json!({"status": "success", "duration_ms": 12})));
+    reset(&b).await;
+    let mut ran = 0;
+    let out = k.guard(&json!({"tool": "wire", "effect": "external", "arguments": {"amount": 1}}), Duration::from_millis(1), None,
+        || async { ran += 1; Ok::<_, ()>("ok") }).await.unwrap();
+    assert_eq!((out, ran), (Ok("ok"), 1));
+    assert!(log(&b).await.iter().any(|x| x["path"] == "/api/v1/governance/actions/ga2/result" && x["body"]["status"] == "success"));
+    let e = k.guard(&json!({"tool": "rm", "effect": "external", "arguments": {}}), Duration::from_millis(1), None,
+        || async { Ok::<_, ()>("never") }).await.unwrap_err();
+    assert!(e.is_permission_denied());
+    assert_eq!(e.code.as_deref(), Some("policy_denied"));
+
+    // 35
+    reset(&b).await;
+    let a = k.agent("a3");
+    assert_eq!(a.invoke("hi").await.unwrap().answer.as_deref(), Some("echo:hi"));
+    let r = a.batch(&["x", "y"]).await.unwrap();
+    assert_eq!(r.iter().map(|x| x.answer.clone().unwrap()).collect::<Vec<_>>(), ["echo:x", "echo:y"]);
+    let mut types = vec![];
+    a.stream("hi", |e| types.push(e.event_type.clone())).await.unwrap();
+    assert_eq!(types, ["run.started", "run.completed"]);
+
+    // 36
+    reset(&b).await;
+    let ls = k.list_agent_layers(&[("layer_kind", "archetype".into())]).await.unwrap();
+    assert_eq!(ls.items[0].layer_key.as_deref(), Some("enterprise-research"));
+    let lb = json!({"layer_kind": "organization", "layer_key": "org:o1", "display_name": "Org", "project_id": "p1"});
+    assert_eq!(k.create_agent_layer(&lb).await.unwrap().id.as_deref(), Some("L1"));
+    let v = k.create_agent_layer_version("L1", &json!({"semver": "1.0.0", "contributes": {}})).await.unwrap();
+    assert_eq!((v.semver.as_deref(), v.status.as_deref()), (Some("1.0.0"), Some("draft")));
+    assert_eq!(k.list_agent_layer_versions("L1").await.unwrap().items.len(), 1);
+    let cb = json!({"composition_key": "agent-a2", "project_id": "p1", "layers": [{"layer_kind": "archetype", "layer_key": "enterprise-research"}]});
+    assert_eq!(k.create_agent_composition(&cb).await.unwrap().id.as_deref(), Some("cv1"));
+    let cl = k.list_agent_compositions(&[("project_id", "p1".into())]).await.unwrap();
+    assert_eq!((cl.items.len(), cl.items[0].composition_key.as_deref()), (1, Some("agent-a2")));
+    assert_eq!(k.get_agent_composition("cv1").await.unwrap().id.as_deref(), Some("cv1"));
+    let l = log(&b).await;
+    assert_eq!(l[0]["query"], json!("?layer_kind=archetype"));
+    assert_eq!((l[1]["path"].as_str(), &l[1]["body"]), (Some("/api/v1/agent-layers"), &lb));
+    assert_eq!(l[4]["body"], cb);
+
+    // 37
+    reset(&b).await;
+    let c = k.compose_agent("a2", "enterprise-research", Some("Be brief."), Some("m1"), None).await.unwrap();
+    assert_eq!(c.id.as_deref(), Some("cv1"));
+    let comp = json!({"composition_key": "agent-a2", "project_id": "p1", "layers": [
+        {"layer_kind": "archetype", "layer_key": "enterprise-research", "semver": "1.2.0"}, {"layer_kind": "organization", "layer_key": "org:o1", "semver": "1.0.0"}]});
+    let first = log(&b).await;
+    let find = |l: &[Value], m: &str, p: &str| l.iter().find(|x| x["method"] == m && x["path"] == p).map(|x| x["body"].clone());
+    assert_eq!(find(&first, "PUT", "/api/v1/agents/a2"), Some(json!({"model_name": "m1"})));
+    let layer = find(&first, "POST", "/api/v1/agent-layers").unwrap();
+    assert_eq!((&layer["layer_kind"], &layer["layer_key"], &layer["project_id"]), (&json!("organization"), &json!("org:o1"), &json!("p1")));
+    assert_eq!(find(&first, "POST", "/api/v1/agent-layers/L1/versions"), Some(json!({"semver": "1.0.0", "contributes": {"prompt_sections": [
+        {"name": "identity", "content": "You are Bot."}, {"name": "instructions", "content": "Be brief."}], "tools": {"deny": ["web_search", "read_document"]}}})));
+    assert_eq!(find(&first, "POST", "/api/v1/agent-compositions"), Some(comp.clone()));
+    k.compose_agent("a2", "enterprise-research", Some("Be brief."), None, None).await.unwrap();
+    let second = log(&b).await.split_off(first.len());
+    assert!(!second.iter().any(|x| x["method"] == "PUT" || (x["method"] == "POST" && x["path"].as_str().unwrap().starts_with("/api/v1/agent-layers"))));
+    assert_eq!(find(&second, "POST", "/api/v1/agent-compositions"), Some(comp));
 }

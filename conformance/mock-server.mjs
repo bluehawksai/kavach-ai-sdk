@@ -49,7 +49,7 @@ const server = createServer(async (req, res) => {
     return json(res, 200, { items: [{ id: "a1", name: "Analyst" }], returned: 1, limit: 200, truncated: false, ordering: "created_at DESC" });
   if (req.headers.authorization !== `Bearer ${KEY}`) return json(res, 401, { error: { code: "unauthorized", message: "missing or invalid credential" } });
 
-  if (p === "/api/v1/agents") return json(res, 200, { items: [{ id: "a1", name: "Analyst" }], returned: 1, limit: 200, truncated: false, ordering: "created_at DESC" });
+  if (p === "/api/v1/agents" && req.method === "GET") return json(res, 200, { items: [{ id: "a1", name: "Analyst" }], returned: 1, limit: 200, truncated: false, ordering: "created_at DESC" });
   if (p === "/api/v1/agents/missing") return json(res, 404, { error: { code: "not_found", message: "Agent not found." } });
   if (p === "/api/v1/mcp-servers") {
     if (!url.searchParams.get("project_id")) return json(res, 422, { detail: "project_id is required: MCP servers belong to a project" });
@@ -103,6 +103,64 @@ const server = createServer(async (req, res) => {
   if (p === "/api/v1/creative/assets/as1/content") {
     res.writeHead(200, { "content-type": "image/png", etag: "sha" });
     return res.end(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0x01, 0x02, 0xff]));
+  }
+
+  // v0.3: agent authoring + publish (32-33), external-agent governance (34), the agent handle (35).
+  const b = body && isJson ? JSON.parse(body) : {};
+  if (p === "/api/v1/agents" && M === "POST") return json(res, 201, { id: "a2", organization_id: "o1", is_active: true, ...b });
+  if (p === "/api/v1/agents/a2" && M === "PUT") return json(res, 200, { id: "a2", name: "Bot", project_id: "p1", ...b });
+  // v0.4: layers and compositions (36), agents.compose (37).
+  if (p === "/api/v1/agents/a2" && M === "GET") return json(res, 200, { id: "a2", organization_id: "o1", project_id: "p1", name: "Bot" });
+  if (p === "/api/v1/agent-layers" && M === "GET") {
+    const kind = url.searchParams.get("layer_kind");
+    const items = kind === "archetype"
+      ? [{ id: "L0", layer_kind: "archetype", layer_key: "enterprise-research", ordinal: 1, is_factory: true, display_name: "Enterprise Research" }]
+      : state.orgLayer ? [state.orgLayer] : [];
+    return json(res, 200, { total: items.length, items });
+  }
+  if (p === "/api/v1/agent-layers" && M === "POST") {
+    state.orgLayer = { id: "L1", ordinal: 3, organization_id: "o1", is_factory: false, is_active: true, ...b };
+    return json(res, 201, state.orgLayer);
+  }
+  if (p === "/api/v1/agent-layers/L0/versions" && M === "GET")
+    return json(res, 200, { total: 2, items: [
+      { id: "V0d", layer_id: "L0", semver: "1.3.0", status: "draft", contributes: {} },
+      { id: "V0", layer_id: "L0", semver: "1.2.0", status: "published", contributes: { tools: { allow: ["web_search", "read_document"] } } }] });
+  if (p === "/api/v1/agent-layers/L1/versions" && M === "GET") return json(res, 200, { total: (state.versions ?? []).length, items: state.versions ?? [] });
+  if (p === "/api/v1/agent-layers/L1/versions" && M === "POST") {
+    const v = { id: `V${(state.versions ?? []).length + 1}`, layer_id: "L1", content_digest: "c".repeat(64), status: "draft", prompt_tokens: 5, ...b };
+    (state.versions ??= []).unshift(v);
+    return json(res, 201, v);
+  }
+  const cv = (x) => ({ id: "cv1", version_number: 1, composition_digest: "d".repeat(64), status: "draft", project_id: "p1", pinned_layers: [], effective_agent: {}, ...x });
+  if (p === "/api/v1/agent-compositions" && M === "POST") return json(res, 201, cv({ composition_key: b.composition_key, pinned_layers: b.layers, reused: false }));
+  if (p === "/api/v1/agent-compositions" && M === "GET") return json(res, 200, { total: 1, items: [cv({ composition_key: "agent-a2" })] });
+  if (p === "/api/v1/agent-compositions/cv1") return json(res, 200, cv({ composition_key: "agent-a2" }));
+  if (p === "/api/v1/agents/a2/release-pipelines" && M === "POST") return json(res, 201, { pipeline: { id: "pl1", status: "running", current_stage: "quality" } });
+  if (p === "/api/v1/agents/gated/release-pipelines" && M === "POST") return json(res, 201, { pipeline: { id: "pl2", status: "running", current_stage: "quality" } });
+  if (p === "/api/v1/release-pipelines/pl1") {
+    state.pl1 = (state.pl1 ?? 0) + 1;
+    return json(res, 200, { id: "pl1", status: state.pl1 < 2 ? "running" : "succeeded", current_stage: state.pl1 < 2 ? "safety" : "confirm_live", stages: [] });
+  }
+  if (p === "/api/v1/release-pipelines/pl2") return json(res, 200, { id: "pl2", status: "awaiting_approval", current_stage: "approval", stages: [] });
+  if (p === "/api/v1/governance/actions/check" && M === "POST") {
+    const base = { trace_id: "t9", arguments_digest: "d".repeat(64) };
+    if (b.tool === "rm") return json(res, 200, { ...base, action_id: "ga0", run_id: "ga0", decision: "deny", rule_id: "rule-9", reason: "blocked by policy" });
+    if (b.tool === "wire") {
+      state.wire = (state.wire ?? 0) + 1;
+      if (state.wire === 1) return json(res, 200, { ...base, action_id: "ga3", run_id: "ga3", decision: "approval_required", approval_id: "ap1" });
+      return json(res, 200, { ...base, action_id: "ga2", run_id: "ga2", decision: "allow" });
+    }
+    return json(res, 200, { ...base, action_id: "ga1", run_id: "ga1", decision: "allow" });
+  }
+  const ar = /^\/api\/v1\/governance\/actions\/(ga[12])\/result$/.exec(p);
+  if (ar && M === "POST") return json(res, 200, { action_id: ar[1], run_id: ar[1], status: b.status === "success" ? "completed" : "failed" });
+  if (p === "/api/v1/agents/a3/run" && M === "POST") return json(res, 200, { run_id: b.run_id ?? "r5", trace_id: "t5", stop_reason: "completed", answer: `echo:${b.task}` });
+  const sr = /^\/api\/v1\/runs\/([0-9a-f-]{36})\/events$/.exec(p);
+  if (sr) {
+    state[sr[1]] = (state[sr[1]] ?? 0) + 1;
+    if (state[sr[1]] === 1) return json(res, 404, { error: { code: "not_found", message: "Run not found." } });
+    return sse(res, [{ ...ev(1, "run.started"), run_id: sr[1] }, { ...ev(2, "run.completed"), run_id: sr[1] }]);
   }
 
   // Workflows (scenario 20) and organisation reads (scenario 21).

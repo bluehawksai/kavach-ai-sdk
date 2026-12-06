@@ -4,6 +4,35 @@ All six SDKs share one version. Breaking changes are possible in any 0.x
 release; each one is listed here with what to change. See
 [docs/stability.md](docs/stability.md).
 
+## 0.3.0
+
+The contract has 104 operations (13 new). One existing request relaxed:
+`governance.actions.check` no longer requires `effect` (omitted means
+`external`).
+
+### Added
+
+- **Composing an agent**: `agents.compose(agent_id, archetype, instructions,
+  model?, tools?)` builds the agent's composition (keyed `agent-<id>`) the way
+  the Studio's "Compose and evaluate" does, so create → compose →
+  publish_and_wait → run works without the Studio. The calls under it are
+  public too: `agent_layers.list` / `create` / `versions.list` /
+  `versions.create` and `agent_compositions.create` / `list` / `get`.
+
+- **Agent authoring**: `agents.create`, `agents.update`. A created agent is not
+  runnable until a release is published.
+- **Publishing**: `agents.publish` starts the release pipeline (the only path
+  to a runnable agent), `release_pipelines.get` reads it, and
+  `agents.publish_and_wait` polls until it is live. A pipeline waiting for a
+  person raises `ApprovalRequired` whose approval id is the **pipeline** id.
+- **External-agent governance**: `governance.check_action` /
+  `report_result` (TypeScript `checkAction` / `reportResult`) ask Kavach's
+  policy gate before an external agent (LangGraph, CrewAI, ...) makes a tool
+  call, and `governance.guard(tool, args, fn)` checks, waits for an approval,
+  runs `fn` and reports the result. Arguments are hashed, never stored.
+- **Agent handle**: `client.agent(id)` with `invoke`, `stream`, `batch`
+  (`ainvoke`, `astream`, `abatch` in Python and TypeScript).
+
 ## 0.2.0
 
 Every package is now version 0.2.0. The contract has 91 operations (29 new).

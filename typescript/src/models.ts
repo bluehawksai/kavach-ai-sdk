@@ -131,6 +131,16 @@ export interface Agent {
   [k: string]: unknown;
 }
 
+/** AgentSaved (see openapi.json) */
+export interface AgentSaved {
+  id: string;
+  name?: string | null;
+  project_id?: string | null;
+  organization_id?: string | null;
+  is_active?: boolean | null;
+  [k: string]: unknown;
+}
+
 /** a `agent_versions` row (to_jsonb); columns from the migrations */
 export interface AgentVersion {
   id: string;
@@ -1558,5 +1568,92 @@ export interface TrainingJob {
   started_at?: string | null;
   finished_at?: string | null;
   corpus_screen?: unknown | null;
+  [k: string]: unknown;
+}
+
+/** ReleasePipeline (see openapi.json) */
+export interface ReleasePipeline {
+  id: string;
+  status: string;
+  current_stage?: string | null;
+  subject_kind?: string | null;
+  subject_id?: string | null;
+  subject_name?: string | null;
+  failure_stage?: string | null;
+  failure_reason?: string | null;
+  stages?: Json[] | null;
+  [k: string]: unknown;
+}
+
+/** PublishStarted (see openapi.json) */
+export interface PublishStarted {
+  pipeline?: ReleasePipeline | null;
+  idempotent_replay?: boolean | null;
+  [k: string]: unknown;
+}
+
+/** ActionCheck (see openapi.json) */
+export interface ActionCheck {
+  action_id: string;
+  run_id: string;
+  trace_id: string;
+  decision: string;
+  rule_id?: string | null;
+  reason?: string | null;
+  approval_id?: string | null;
+  arguments_digest: string;
+  [k: string]: unknown;
+}
+
+/** ActionResult (see openapi.json) */
+export interface ActionResult {
+  action_id: string;
+  run_id?: string | null;
+  status: string;
+  [k: string]: unknown;
+}
+
+/** AgentLayer (see openapi.json) */
+export interface AgentLayer {
+  id: string;
+  layer_kind: string;
+  layer_key: string;
+  ordinal?: number | null;
+  organization_id?: string | null;
+  department_id?: string | null;
+  user_id?: string | null;
+  display_name?: string | null;
+  description?: string | null;
+  is_active?: boolean | null;
+  is_factory?: boolean | null;
+  [k: string]: unknown;
+}
+
+/** AgentLayerVersion (see openapi.json) */
+export interface AgentLayerVersion {
+  id: string;
+  layer_id: string;
+  semver: string;
+  content_digest?: string | null;
+  status: string;
+  prompt_tokens?: number | null;
+  contributes?: Json | null;
+  [k: string]: unknown;
+}
+
+/** AgentComposition (see openapi.json) */
+export interface AgentComposition {
+  id: string;
+  composition_key: string;
+  version_number: number;
+  composition_digest?: string | null;
+  stable_prefix_digest?: string | null;
+  resolver_version?: string | null;
+  status: string;
+  project_id?: string | null;
+  pinned_layers?: unknown | null;
+  effective_agent?: unknown | null;
+  provenance?: unknown | null;
+  reused?: boolean | null;
   [k: string]: unknown;
 }

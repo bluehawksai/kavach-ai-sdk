@@ -552,6 +552,214 @@ impl Kavach {
         let res = self.send(Method::GET, &format!("/creative/assets/{}/content", enc(id)), &[], None, HeaderMap::new(), true).await?;
         res.bytes().await.map(|b| b.to_vec()).map_err(|e| Error::transport(e.to_string()))
     }
+
+    // ── agent authoring and publishing ──────────────────────────────────
+    /// Create an agent (`{name, project_id, ...}`). It runs only after a release is published.
+    /// An Idempotency-Key is generated when `None`.
+    pub async fn create_agent(&self, body: &Value, idempotency_key: Option<&str>) -> Result<AgentSaved> {
+        self.post("/agents", body, Some(&key_or_new(idempotency_key))).await.and_then(de)
+    }
+    /// Change the draft configuration; the live release is unchanged until the next publish.
+    pub async fn update_agent(&self, id: &str, body: &Value, idempotency_key: Option<&str>) -> Result<AgentSaved> {
+        self.request(Method::PUT, &format!("/agents/{}", enc(id)), &[], Some(body), Some(&key_or_new(idempotency_key))).await.and_then(de)
+    }
+    /// Start the release pipeline (`{composition_version_id, ...}`): the only way an agent becomes runnable.
+    pub async fn publish_agent(&self, id: &str, body: &Value, idempotency_key: Option<&str>) -> Result<PublishStarted> {
+        self.post(&format!("/agents/{}/release-pipelines", enc(id)), body, Some(&key_or_new(idempotency_key))).await.and_then(de)
+    }
+    /// A publish's state and stages.
+    pub async fn get_release_pipeline(&self, id: &str) -> Result<ReleasePipeline> { self.get(&format!("/release-pipelines/{}", enc(id))).await.and_then(de) }
+    /// Publish, then poll until live. A pipeline waiting for a person is an error with status 423 whose
+    /// [`Error::approval_id`] is the PIPELINE id (approve at `/release-pipelines/{id}/approve`); a failed one
+    /// is coded `publish_failed`.
+    pub async fn publish_agent_and_wait(&self, id: &str, body: &Value, interval: Duration, timeout: Option<Duration>) -> Result<ReleasePipeline> {
+        let started = self.publish_agent(id, body, None).await?;
+        let pid = started.pipeline.and_then(|p| p.id).ok_or_else(|| Error::transport("no pipeline in the response"))?;
+        let deadline = timeout.map(|t| std::time::Instant::now() + t);
+        loop {
+            let p = self.get_release_pipeline(&pid).await?;
+            let err = |status: Option<u16>, code: &str, message: String, body: Value| Error { status, code: Some(code.into()), message, body, request_id: None };
+            match p.status.as_deref() {
+                Some("succeeded") => return Ok(p),
+                Some(s @ ("failed" | "cancelled")) => {
+                    let m = p.failure_reason.clone().unwrap_or_else(|| format!("publish {s}"));
+                    return Err(err(None, "publish_failed", m, serde_json::to_value(&p).unwrap_or_default()));
+                }
+                Some(s @ ("awaiting_approval" | "requested")) => {
+                    let b = serde_json::json!({ "approval_id": pid, "pipeline_id": pid, "status": s });
+                    return Err(err(Some(423), "approval_required", format!("publish {s}"), b));
+                }
+                _ => {}
+            }
+            if deadline.is_some_and(|d| std::time::Instant::now() > d) {
+                return Err(err(None, "publish_wait_timeout", "timed out waiting for the publish".into(), serde_json::to_value(&p).unwrap_or_default()));
+            }
+            tokio::time::sleep(interval).await;
+        }
+    }
+
+    // ── layers and compositions ─────────────────────────────────────────
+    /// The layers an agent is composed from. `filters`: layer_kind (e.g. `archetype`), include_factory.
+    pub async fn list_agent_layers(&self, filters: &[(&str, String)]) -> Result<ListEnvelope<AgentLayer>> { self.list("/agent-layers", filters).await }
+    /// Create a tenant layer (org admin), e.g. the organisation overlay `org:<org id>`.
+    pub async fn create_agent_layer(&self, body: &Value) -> Result<AgentLayer> { self.post("/agent-layers", body, None).await.and_then(de) }
+    pub async fn list_agent_layer_versions(&self, layer_id: &str) -> Result<ListEnvelope<AgentLayerVersion>> { self.list(&format!("/agent-layers/{}/versions", enc(layer_id)), &[]).await }
+    /// An immutable version (`{semver, contributes}`, org admin). Identical content is a 409.
+    pub async fn create_agent_layer_version(&self, layer_id: &str, body: &Value) -> Result<AgentLayerVersion> {
+        self.post(&format!("/agent-layers/{}/versions", enc(layer_id)), body, None).await.and_then(de)
+    }
+    /// Resolve a layer stack (`{composition_key, project_id, layers}`, org admin). Use `agent-<agent id>` for an agent.
+    pub async fn create_agent_composition(&self, body: &Value) -> Result<AgentComposition> { self.post("/agent-compositions", body, None).await.and_then(de) }
+    /// `filters`: project_id.
+    pub async fn list_agent_compositions(&self, filters: &[(&str, String)]) -> Result<ListEnvelope<AgentComposition>> { self.list("/agent-compositions", filters).await }
+    pub async fn get_agent_composition(&self, id: &str) -> Result<AgentComposition> { self.get(&format!("/agent-compositions/{}", enc(id))).await.and_then(de) }
+    /// Build the agent's composition as the Studio's "Compose and evaluate" does: `archetype` (a layer_key from
+    /// `list_agent_layers(&[("layer_kind", "archetype".into())])`) under the organisation layer `org:<org id>`, whose
+    /// version carries the agent's identity, `instructions` and `tools` (narrowing the archetype's; none means no tools, as in the Studio).
+    /// Keyed `agent-<id>`, so `publish_agent` finds it. `model`, when `Some`, is recorded as the agent's model_name. Org admin.
+    pub async fn compose_agent(&self, id: &str, archetype: &str, instructions: Option<&str>, model: Option<&str>, tools: Option<&[&str]>) -> Result<AgentComposition> {
+        let agent = self.get_agent(id).await?;
+        if let Some(m) = model {
+            self.update_agent(id, &serde_json::json!({ "model_name": m }), None).await?;
+        }
+        // The archetype's latest published version: pinned exactly, and its tools are the most the agent may get.
+        let archs: Value = self.request(Method::GET, "/agent-layers", &[("layer_kind", "archetype".into())], None, None).await?;
+        let mut arch_v = None;
+        if let Some(a) = archs["items"].as_array().and_then(|a| a.iter().find(|l| l["layer_key"] == archetype)) {
+            let vs: Value = self.get(&format!("/agent-layers/{}/versions", enc(a["id"].as_str().unwrap_or_default()))).await?;
+            arch_v = vs["items"].as_array().and_then(|v| v.iter().find(|v| v["status"] == "published").cloned());
+        }
+        let arch_v = arch_v.ok_or_else(|| Error { status: None, code: Some("unknown_archetype".into()), message: format!("no published archetype {archetype}"), body: Value::Null, request_id: None })?;
+        let arch_tools = arch_v["contributes"]["tools"]["allow"].as_array().cloned().unwrap_or_default();
+        let key = format!("org:{}", agent.organization_id.clone().unwrap_or_default());
+        let project = agent.project_id.clone().unwrap_or_default();
+        let layers: Value = self.request(Method::GET, "/agent-layers", &[("layer_kind", "organization".into()), ("include_factory", "false".into())], None, None).await?;
+        let found = layers["items"].as_array().and_then(|a| a.iter().find(|l| l["layer_key"] == key.as_str()).cloned());
+        let layer = match found {
+            Some(l) => l,
+            None => self.post("/agent-layers", &serde_json::json!({ "layer_kind": "organization", "layer_key": key, "display_name": "Organisation overlay",
+                "description": "Organisation-owned configuration layer; each agent composition pins one version", "project_id": project }), None).await?,
+        };
+        let layer_id = layer["id"].as_str().unwrap_or_default().to_owned();
+        let mut sections = vec![serde_json::json!({ "name": "identity", "content": format!("You are {}.", agent.name.clone().unwrap_or_default()) })];
+        if let Some(t) = instructions.map(str::trim).filter(|t| !t.is_empty()) {
+            sections.push(serde_json::json!({ "name": "instructions", "content": t }));
+        }
+        let mut want = serde_json::json!({ "prompt_sections": sections });
+        // As the Studio: allow narrows the archetype's tools; no tools needs deny, since an empty allow narrows nothing.
+        match tools {
+            Some(t) if !t.is_empty() => want["tools"] = serde_json::json!({ "allow": t }),
+            _ if !arch_tools.is_empty() => want["tools"] = serde_json::json!({ "deny": arch_tools }),
+            _ => {}
+        }
+        let versions: Value = self.get(&format!("/agent-layers/{}/versions", enc(&layer_id))).await?;
+        let items = versions["items"].as_array().cloned().unwrap_or_default();
+        let semver = match items.iter().find(|v| same_contribution(&v["contributes"], &want)) {
+            Some(v) => v["semver"].as_str().unwrap_or_default().to_owned(),
+            None => {
+                let s = format!("1.0.{}", items.len());
+                self.create_agent_layer_version(&layer_id, &serde_json::json!({ "semver": s, "contributes": want })).await?;
+                s
+            }
+        };
+        self.create_agent_composition(&serde_json::json!({ "composition_key": format!("agent-{id}"), "project_id": project, "layers": [
+            { "layer_kind": "archetype", "layer_key": archetype, "semver": arch_v["semver"] },
+            { "layer_kind": "organization", "layer_key": key, "semver": semver } ] })).await
+    }
+
+    // ── external-agent governance ────────────────────────────────────────
+    /// Ask the policy gate whether an EXTERNAL agent may make one tool call
+    /// (`{tool, effect, arguments | arguments_digest, project_id?, framework?, session_id?, ...}`).
+    /// `decision` is allow | deny (`rule_id`) | approval_required (`approval_id`: wait, then repeat the check).
+    pub async fn check_action(&self, body: &Value) -> Result<ActionCheck> { self.post("/governance/actions/check", body, None).await.and_then(de) }
+    /// Report how an allowed action ended (`success` / `error`). Digests and counts only.
+    pub async fn report_action_result(&self, action_id: &str, status: &str, duration: Option<Duration>) -> Result<ActionResult> {
+        let mut body = serde_json::json!({ "status": status });
+        if let Some(d) = duration { body["duration_ms"] = (d.as_millis() as u64).into(); }
+        self.post(&format!("/governance/actions/{}/result", enc(action_id)), &body, None).await.and_then(de)
+    }
+    /// Check, wait for an approval when needed, run `f`, report the result. A denial is a 403 error
+    /// coded `policy_denied` and `f` never runs. `f`'s own error is returned as `Ok(Err(_))`.
+    pub async fn guard<T, E, F, Fut>(&self, check: &Value, interval: Duration, timeout: Option<Duration>, f: F) -> Result<std::result::Result<T, E>>
+    where F: FnOnce() -> Fut, Fut: std::future::Future<Output = std::result::Result<T, E>> {
+        let mut c = self.check_action(check).await?;
+        if c.decision.as_deref() == Some("approval_required") {
+            let a = self.wait_for_approval(c.approval_id.as_deref().unwrap_or_default(), interval, timeout).await?;
+            if a.status.as_deref() != Some("approved") {
+                return Err(Error { status: Some(403), code: Some("approval_denied".into()), message: format!("approval {:?}", a.status), body: Value::Null, request_id: None });
+            }
+            c = self.check_action(check).await?;
+        }
+        if c.decision.as_deref() != Some("allow") {
+            let body = serde_json::to_value(&c).unwrap_or_default();
+            return Err(Error { status: Some(403), code: Some("policy_denied".into()), message: c.reason.unwrap_or_else(|| "blocked by policy".into()), body, request_id: None });
+        }
+        let id = c.action_id.unwrap_or_default();
+        let t0 = std::time::Instant::now();
+        let out = f().await;
+        let status = if out.is_ok() { "success" } else { "error" };
+        let reported = self.report_action_result(&id, status, Some(t0.elapsed())).await;
+        if out.is_ok() { reported?; }
+        Ok(out)
+    }
+
+    /// A LangChain-style handle on one agent: `invoke`, `stream`, `batch`.
+    pub fn agent(&self, id: &str) -> AgentHandle { AgentHandle { k: self.clone(), id: id.to_owned() } }
+}
+
+/// See [`Kavach::agent`].
+pub struct AgentHandle {
+    k: Kavach,
+    pub id: String,
+}
+
+impl AgentHandle {
+    pub async fn invoke(&self, task: &str) -> Result<RunResult> { self.k.run_agent(&self.id, &RunRequest::new(task), None).await }
+    /// Runs the tasks concurrently; results keep the input order.
+    pub async fn batch(&self, tasks: &[&str]) -> Result<Vec<RunResult>> {
+        futures_util::future::try_join_all(tasks.iter().map(|t| self.invoke(t))).await
+    }
+    /// Start the run with a client-chosen id and call `f` for each event while it executes. Returns the run's result.
+    pub async fn stream(&self, task: &str, mut f: impl FnMut(RunEvent)) -> Result<RunResult> {
+        let run_id = uuid::Uuid::new_v4().to_string();
+        let mut req = RunRequest::new(task);
+        req.run_id = Some(run_id.clone());
+        let run = self.k.run_agent(&self.id, &req, None);
+        let events = async {
+            for i in 0.. {
+                let mut s = self.k.run_events(&run_id, None);
+                match s.next().await {
+                    // The stream is 404 until the run row exists.
+                    Err(e) if e.is_not_found() && i < 40 => { tokio::time::sleep(Duration::from_millis(250)).await; continue; }
+                    Err(e) => return Err(e),
+                    Ok(None) => return Ok(()),
+                    Ok(Some(ev)) => {
+                        f(ev);
+                        while let Some(ev) = s.next().await? { f(ev); }
+                        return Ok(());
+                    }
+                }
+            }
+            Ok(())
+        };
+        let (r, e) = futures_util::future::join(run, events).await;
+        e?;
+        r
+    }
+}
+
+/// Same prompt sections, same tool narrowing and no other slot: that layer version can be pinned again.
+fn same_contribution(have: &Value, want: &Value) -> bool {
+    fn norm(x: &Value) -> Option<Value> {
+        let o = x.as_object()?;
+        let secs: Vec<Value> = o.get("prompt_sections").and_then(Value::as_array).into_iter().flatten()
+            .map(|s| serde_json::json!([s["name"], s["content"]])).collect();
+        let strs = |k: &str| { let mut v: Vec<String> = x["tools"][k].as_array().into_iter().flatten().map(|e| e.as_str().unwrap_or_default().to_owned()).collect(); v.sort(); v };
+        let mut keys: Vec<&String> = o.keys().filter(|k| *k != "prompt_sections" && *k != "tools").collect();
+        keys.sort();
+        Some(serde_json::json!([secs, strs("allow"), strs("deny"), keys]))
+    }
+    norm(have).is_some() && norm(have) == norm(want)
 }
 
 fn key_or_new(key: Option<&str>) -> String { key.map(str::to_owned).unwrap_or_else(|| uuid::Uuid::new_v4().to_string()) }

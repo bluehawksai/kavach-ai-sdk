@@ -36,7 +36,7 @@ import java.util.function.Supplier;
  * }</pre>
  */
 public final class Kavach {
-    public static final String VERSION = "0.2.0";
+    public static final String VERSION = "0.3.0";
     public static final String DEFAULT_BASE_URL = "https://api.bluehawks.ai/api/v1";
     static final ObjectMapper JSON = new ObjectMapper();
     private static final Set<Integer> RETRY_STATUS = Set.of(429, 502, 503, 504);
@@ -372,6 +372,188 @@ public final class Kavach {
         public Models.RunResult run(String agentId, ObjectNode body, String idempotencyKey) {
             return Models.as(post("/agents/" + enc(agentId) + "/run", body, idempotencyKey != null ? idempotencyKey : UUID.randomUUID().toString()), Models.RunResult.class);
         }
+
+        /** Create an agent ({@code name}, {@code project_id}, …). It runs only after a release is published. */
+        public Models.AgentSaved create(Object body, String idempotencyKey) {
+            return Models.as(post("/agents", body, orKey(idempotencyKey)), Models.AgentSaved.class);
+        }
+        /** Change the draft configuration; the live release is unchanged until the next publish. */
+        public Models.AgentSaved update(String id, Object body, String idempotencyKey) {
+            return Models.as(request("PUT", "/agents/" + enc(id), null, body, orKey(idempotencyKey)), Models.AgentSaved.class);
+        }
+        /** Start the release pipeline ({@code composition_version_id}, …): the only way an agent becomes runnable. */
+        public Models.PublishStarted publish(String id, Object body, String idempotencyKey) {
+            return Models.as(post("/agents/" + enc(id) + "/release-pipelines", body, orKey(idempotencyKey)), Models.PublishStarted.class);
+        }
+        /**
+         * Publish, then poll until live. A pipeline waiting for a person throws {@link KavachException.ApprovalRequired}
+         * whose {@code approvalId()} is the PIPELINE id (approve at /release-pipelines/{id}/approve); a failure is
+         * coded {@code publish_failed}.
+         */
+        /** Publish the agent's latest composition version and wait (5 s polls, 30 min). */
+        public Models.ReleasePipeline publishAndWait(String id) { return publishAndWait(id, null, Duration.ofSeconds(5), Duration.ofMinutes(30)); }
+        /** {@code body} may be null: the server then publishes the agent's latest composition version. */
+        public Models.ReleasePipeline publishAndWait(String id, Object body, Duration interval, Duration timeout) {
+            Models.PublishStarted s = publish(id, body, null);
+            Instant deadline = Instant.now().plus(timeout);
+            while (true) {
+                Models.ReleasePipeline p = releasePipelines().get(s.pipeline.id);
+                JsonNode raw = Models.MAPPER.valueToTree(p);
+                switch (String.valueOf(p.status)) {
+                    case "succeeded": return p;
+                    case "failed": case "cancelled":
+                        throw new KavachException(p.failureReason != null ? p.failureReason : "publish " + p.status, null, "publish_failed", raw, null);
+                    case "awaiting_approval": case "requested":
+                        throw new KavachException.ApprovalRequired("publish " + p.status, 423, "approval_required",
+                            JSON.createObjectNode().put("approval_id", p.id).put("pipeline_id", p.id).put("status", p.status), null);
+                    default: break;
+                }
+                if (Instant.now().isAfter(deadline)) throw new KavachException("timed out waiting for the publish", null, "publish_wait_timeout", raw, null);
+                sleep(interval.toMillis());
+            }
+        }
+
+        /**
+         * Build the agent's composition as the Studio's "Compose and evaluate" does: {@code archetype} (a layer_key from
+         * {@code agentLayers().list("archetype", true)}) under the organisation layer {@code org:<org id>}, whose version
+         * carries the agent's identity, {@code instructions} and {@code tools} (narrowing the archetype's; none means no tools, as in the Studio).
+         * Keyed {@code agent-<id>}, so {@link #publish} finds it. {@code model}, when not null, is recorded as the agent's
+         * model_name. Org admin.
+         */
+        public Models.AgentComposition compose(String id, String archetype, String instructions, String model, List<String> tools) {
+            Models.Agent agent = get(id);
+            if (model != null) update(id, JSON.createObjectNode().put("model_name", model), null);
+            // The archetype's latest published version: pinned exactly, and its tools are the most the agent may get.
+            JsonNode archV = null;
+            for (JsonNode a : Kavach.this.get("/agent-layers", Map.of("layer_kind", "archetype")).path("items"))
+                if (archetype.equals(a.path("layer_key").asText()) && archV == null)
+                    for (JsonNode v : Kavach.this.get("/agent-layers/" + enc(a.path("id").asText()) + "/versions").path("items"))
+                        if ("published".equals(v.path("status").asText())) { archV = v; break; }
+            if (archV == null) throw new KavachException("no published archetype " + archetype, null, "unknown_archetype", null, null);
+            JsonNode archTools = archV.path("contributes").path("tools").path("allow");
+            String key = "org:" + agent.organizationId;
+            JsonNode layer = null;
+            for (JsonNode l : Kavach.this.get("/agent-layers", Map.of("layer_kind", "organization", "include_factory", "false")).path("items"))
+                if (key.equals(l.path("layer_key").asText())) layer = l;
+            if (layer == null)
+                layer = post("/agent-layers", JSON.createObjectNode().put("layer_kind", "organization").put("layer_key", key)
+                    .put("display_name", "Organisation overlay")
+                    .put("description", "Organisation-owned configuration layer; each agent composition pins one version")
+                    .put("project_id", agent.projectId), null);
+            String layerId = layer.path("id").asText();
+            ObjectNode want = JSON.createObjectNode();
+            var sections = want.putArray("prompt_sections");
+            sections.addObject().put("name", "identity").put("content", "You are " + agent.name + ".");
+            if (instructions != null && !instructions.isBlank()) sections.addObject().put("name", "instructions").put("content", instructions.strip());
+            // As the Studio: allow narrows the archetype's tools; no tools needs deny, since an empty allow narrows nothing.
+            if (tools != null && !tools.isEmpty()) { var allow = want.putObject("tools").putArray("allow"); tools.forEach(allow::add); }
+            else if (archTools.size() > 0) want.putObject("tools").set("deny", archTools.deepCopy());
+            JsonNode versions = Kavach.this.get("/agent-layers/" + enc(layerId) + "/versions").path("items");
+            String semver = null;
+            for (JsonNode v : versions) if (sameContribution(v.path("contributes"), want)) { semver = v.path("semver").asText(); break; }
+            if (semver == null) {
+                semver = "1.0." + versions.size();
+                agentLayers().createVersion(layerId, JSON.createObjectNode().put("semver", semver).set("contributes", want));
+            }
+            ObjectNode body = JSON.createObjectNode().put("composition_key", "agent-" + id).put("project_id", agent.projectId);
+            var layers = body.putArray("layers");
+            layers.addObject().put("layer_kind", "archetype").put("layer_key", archetype).put("semver", archV.path("semver").asText());
+            layers.addObject().put("layer_kind", "organization").put("layer_key", key).put("semver", semver);
+            return agentCompositions().create(body);
+        }
+    }
+
+    /** Same prompt sections, same tool narrowing and no other slot: that layer version can be pinned again. */
+    static boolean sameContribution(JsonNode have, JsonNode want) {
+        return have.isObject() && contributionKey(have).equals(contributionKey(want));
+    }
+
+    private static String contributionKey(JsonNode x) {
+        List<String> secs = new java.util.ArrayList<>();
+        for (JsonNode s : x.path("prompt_sections")) secs.add(s.path("name").asText() + "\u0000" + s.path("content").asText());
+        java.util.function.Function<String, List<String>> strs = k -> {
+            List<String> out = new java.util.ArrayList<>();
+            for (JsonNode e : x.path("tools").path(k)) out.add(e.asText());
+            java.util.Collections.sort(out);
+            return out;
+        };
+        List<String> keys = new java.util.ArrayList<>();
+        x.fieldNames().forEachRemaining(k -> { if (!k.equals("prompt_sections") && !k.equals("tools")) keys.add(k); });
+        java.util.Collections.sort(keys);
+        return List.of(secs, strs.apply("allow"), strs.apply("deny"), keys).toString();
+    }
+
+    public AgentLayers agentLayers() { return new AgentLayers(); }
+
+    /** The layers an agent is composed from: platform archetypes and the organisation's own layers. */
+    public final class AgentLayers {
+        /** {@code kind} may be null (every kind). */
+        public Models.ListEnvelope<Models.AgentLayer> list(String kind, boolean includeFactory) {
+            Map<String, Object> q = new LinkedHashMap<>();
+            if (kind != null) q.put("layer_kind", kind);
+            q.put("include_factory", String.valueOf(includeFactory));
+            return Models.list(Kavach.this.get("/agent-layers", q), Models.AgentLayer.class);
+        }
+        /** A tenant layer (org admin), e.g. the organisation overlay {@code org:<org id>}. */
+        public Models.AgentLayer create(Object body) { return Models.as(post("/agent-layers", body, null), Models.AgentLayer.class); }
+        public Models.ListEnvelope<Models.AgentLayerVersion> versions(String layerId) {
+            return Models.list(Kavach.this.get("/agent-layers/" + enc(layerId) + "/versions"), Models.AgentLayerVersion.class);
+        }
+        /** An immutable version ({@code semver}, {@code contributes}; org admin). Identical content is a 409. */
+        public Models.AgentLayerVersion createVersion(String layerId, Object body) {
+            return Models.as(post("/agent-layers/" + enc(layerId) + "/versions", body, null), Models.AgentLayerVersion.class);
+        }
+    }
+
+    public AgentCompositions agentCompositions() { return new AgentCompositions(); }
+
+    /** Composition versions: what {@code agents().publish} evaluates and releases. */
+    public final class AgentCompositions {
+        /** Resolve a layer stack ({@code composition_key}, {@code project_id}, {@code layers}; org admin). Use {@code agent-<agent id>} for an agent. */
+        public Models.AgentComposition create(Object body) { return Models.as(post("/agent-compositions", body, null), Models.AgentComposition.class); }
+        public Models.ListEnvelope<Models.AgentComposition> list() { return Models.list(Kavach.this.get("/agent-compositions"), Models.AgentComposition.class); }
+        public Models.ListEnvelope<Models.AgentComposition> list(String projectId) {
+            return Models.list(Kavach.this.get("/agent-compositions", Map.of("project_id", projectId)), Models.AgentComposition.class);
+        }
+        public Models.AgentComposition get(String id) { return Models.as(Kavach.this.get("/agent-compositions/" + enc(id)), Models.AgentComposition.class); }
+    }
+
+    public ReleasePipelines releasePipelines() { return new ReleasePipelines(); }
+
+    /** The state of a publish. */
+    public final class ReleasePipelines {
+        public Models.ReleasePipeline get(String id) { return Models.as(Kavach.this.get("/release-pipelines/" + enc(id)), Models.ReleasePipeline.class); }
+    }
+
+    /** A LangChain-style handle on one agent: {@code invoke}, {@code stream}, {@code batch}. */
+    public AgentHandle agent(String id) { return new AgentHandle(id); }
+
+    public final class AgentHandle {
+        public final String id;
+        AgentHandle(String id) { this.id = id; }
+        public Models.RunResult invoke(String task) { return agents().run(id, task(task), null); }
+        /** Runs the tasks concurrently; results keep the input order. */
+        public List<Models.RunResult> batch(List<String> tasks) {
+            List<java.util.concurrent.CompletableFuture<Models.RunResult>> fs = new java.util.ArrayList<>();
+            for (String t : tasks) fs.add(java.util.concurrent.CompletableFuture.supplyAsync(() -> invoke(t)));
+            List<Models.RunResult> out = new java.util.ArrayList<>();
+            for (var f : fs) {
+                try { out.add(f.join()); }
+                catch (java.util.concurrent.CompletionException e) { throw e.getCause() instanceof RuntimeException ? (RuntimeException) e.getCause() : e; }
+            }
+            return out;
+        }
+        /** Start the run with a client-chosen id and pass each event to {@code onEvent} while it executes. Returns the result. */
+        public Models.RunResult stream(String task, Consumer<Models.RunEvent> onEvent) {
+            String runId = UUID.randomUUID().toString();
+            var done = java.util.concurrent.CompletableFuture.supplyAsync(() -> agents().run(id, task(task).put("run_id", runId), null));
+            for (int i = 0; ; i++) {
+                try { runs().events(runId, null, e -> { onEvent.accept(e); return true; }); break; }
+                catch (KavachException.NotFound e) { if (i >= 40) throw e; sleep(250); } // 404 until the run row exists
+            }
+            try { return done.join(); }
+            catch (java.util.concurrent.CompletionException e) { throw e.getCause() instanceof RuntimeException ? (RuntimeException) e.getCause() : e; }
+        }
     }
 
     public final class Runs {
@@ -502,6 +684,44 @@ public final class Kavach {
                 if (Instant.now().isAfter(deadline)) throw new KavachException("timed out waiting for approval", null, "approval_wait_timeout", Models.MAPPER.valueToTree(a), null);
                 sleep(interval.toMillis());
             }
+        }
+        /**
+         * Ask the policy gate whether an EXTERNAL agent may make one tool call ({@code tool}, {@code effect},
+         * {@code arguments} or {@code arguments_digest}, {@code project_id}, {@code framework}, …). {@code decision}
+         * is allow | deny ({@code rule_id}) | approval_required ({@code approval_id}: wait, then repeat the check).
+         */
+        public Models.ActionCheck checkAction(Object body) {
+            return Models.as(post("/governance/actions/check", body, null), Models.ActionCheck.class);
+        }
+        /** Report how an allowed action ended ({@code success} / {@code error}). Digests and counts only. */
+        public Models.ActionResult reportResult(String actionId, String status, Duration duration) {
+            ObjectNode b = JSON.createObjectNode().put("status", status);
+            if (duration != null) b.put("duration_ms", duration.toMillis());
+            return Models.as(post("/governance/actions/" + enc(actionId) + "/result", b, null), Models.ActionResult.class);
+        }
+        /**
+         * Check, wait for an approval when needed, run {@code fn}, report the result. A denial throws
+         * {@link KavachException.PermissionDenied} (code {@code policy_denied}) and {@code fn} never runs.
+         */
+        public <T> T guard(ObjectNode check, Duration interval, Duration timeout, Supplier<T> fn) {
+            Models.ActionCheck c = checkAction(check);
+            if ("approval_required".equals(c.decision)) {
+                Models.ApprovalStatus a = waitForApproval(c.approvalId, interval, timeout);
+                if (!"approved".equals(a.status))
+                    throw new KavachException.PermissionDenied("approval " + a.status, 403, "approval_denied", Models.MAPPER.valueToTree(a), null);
+                c = checkAction(check);
+            }
+            if (!"allow".equals(c.decision))
+                throw new KavachException.PermissionDenied(c.reason != null ? c.reason : "blocked by policy", 403, "policy_denied", Models.MAPPER.valueToTree(c), null);
+            Instant t0 = Instant.now();
+            T out;
+            try { out = fn.get(); }
+            catch (RuntimeException e) {
+                try { reportResult(c.actionId, "error", Duration.between(t0, Instant.now())); } catch (KavachException ignored) { }
+                throw e;
+            }
+            reportResult(c.actionId, "success", Duration.between(t0, Instant.now()));
+            return out;
         }
         public Models.ListEnvelope<Models.Policy> listPolicies() { return Models.list(Kavach.this.get("/governance/policies"), Models.Policy.class); }
         public Models.ListEnvelope<Models.Policy> listPolicies(Integer limit, String cursor) { return Models.list(Kavach.this.get("/governance/policies", cursor(limit, cursor)), Models.Policy.class); }

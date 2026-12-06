@@ -206,6 +206,25 @@ func (m *Agent) UnmarshalJSON(b []byte) error {
 	return json.Unmarshal(b, &m.Raw)
 }
 
+// AgentSaved: AgentSaved (see openapi.json)
+// Raw holds every field the server sent.
+type AgentSaved struct {
+	ID             string  `json:"id"`
+	Name           *string `json:"name"`
+	ProjectID      *string `json:"project_id"`
+	OrganizationID *string `json:"organization_id"`
+	IsActive       *bool   `json:"is_active"`
+	Raw            M       `json:"-"`
+}
+
+func (m *AgentSaved) UnmarshalJSON(b []byte) error {
+	type plain AgentSaved
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
 // AgentVersion: a `agent_versions` row (to_jsonb); columns from the migrations
 // Raw holds every field the server sent.
 type AgentVersion struct {
@@ -2521,6 +2540,156 @@ type TrainingJob struct {
 
 func (m *TrainingJob) UnmarshalJSON(b []byte) error {
 	type plain TrainingJob
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
+// ReleasePipeline: ReleasePipeline (see openapi.json)
+// Raw holds every field the server sent.
+type ReleasePipeline struct {
+	ID            string  `json:"id"`
+	Status        string  `json:"status"`
+	CurrentStage  *string `json:"current_stage"`
+	SubjectKind   *string `json:"subject_kind"`
+	SubjectID     *string `json:"subject_id"`
+	SubjectName   *string `json:"subject_name"`
+	FailureStage  *string `json:"failure_stage"`
+	FailureReason *string `json:"failure_reason"`
+	Stages        []M     `json:"stages"`
+	Raw           M       `json:"-"`
+}
+
+func (m *ReleasePipeline) UnmarshalJSON(b []byte) error {
+	type plain ReleasePipeline
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
+// PublishStarted: PublishStarted (see openapi.json)
+// Raw holds every field the server sent.
+type PublishStarted struct {
+	Pipeline         *ReleasePipeline `json:"pipeline"`
+	IdempotentReplay *bool            `json:"idempotent_replay"`
+	Raw              M                `json:"-"`
+}
+
+func (m *PublishStarted) UnmarshalJSON(b []byte) error {
+	type plain PublishStarted
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
+// ActionCheck: ActionCheck (see openapi.json)
+// Raw holds every field the server sent.
+type ActionCheck struct {
+	ActionID        string  `json:"action_id"`
+	RunID           string  `json:"run_id"`
+	TraceID         string  `json:"trace_id"`
+	Decision        string  `json:"decision"`
+	RuleID          *string `json:"rule_id"`
+	Reason          *string `json:"reason"`
+	ApprovalID      *string `json:"approval_id"`
+	ArgumentsDigest string  `json:"arguments_digest"`
+	Raw             M       `json:"-"`
+}
+
+func (m *ActionCheck) UnmarshalJSON(b []byte) error {
+	type plain ActionCheck
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
+// ActionResult: ActionResult (see openapi.json)
+// Raw holds every field the server sent.
+type ActionResult struct {
+	ActionID string  `json:"action_id"`
+	RunID    *string `json:"run_id"`
+	Status   string  `json:"status"`
+	Raw      M       `json:"-"`
+}
+
+func (m *ActionResult) UnmarshalJSON(b []byte) error {
+	type plain ActionResult
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
+// AgentLayer: AgentLayer (see openapi.json)
+// Raw holds every field the server sent.
+type AgentLayer struct {
+	ID             string  `json:"id"`
+	LayerKind      string  `json:"layer_kind"`
+	LayerKey       string  `json:"layer_key"`
+	Ordinal        *int64  `json:"ordinal"`
+	OrganizationID *string `json:"organization_id"`
+	DepartmentID   *string `json:"department_id"`
+	UserID         *string `json:"user_id"`
+	DisplayName    *string `json:"display_name"`
+	Description    *string `json:"description"`
+	IsActive       *bool   `json:"is_active"`
+	IsFactory      *bool   `json:"is_factory"`
+	Raw            M       `json:"-"`
+}
+
+func (m *AgentLayer) UnmarshalJSON(b []byte) error {
+	type plain AgentLayer
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
+// AgentLayerVersion: AgentLayerVersion (see openapi.json)
+// Raw holds every field the server sent.
+type AgentLayerVersion struct {
+	ID            string  `json:"id"`
+	LayerID       string  `json:"layer_id"`
+	Semver        string  `json:"semver"`
+	ContentDigest *string `json:"content_digest"`
+	Status        string  `json:"status"`
+	PromptTokens  *int64  `json:"prompt_tokens"`
+	Contributes   M       `json:"contributes"`
+	Raw           M       `json:"-"`
+}
+
+func (m *AgentLayerVersion) UnmarshalJSON(b []byte) error {
+	type plain AgentLayerVersion
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
+// AgentComposition: AgentComposition (see openapi.json)
+// Raw holds every field the server sent.
+type AgentComposition struct {
+	ID                 string  `json:"id"`
+	CompositionKey     string  `json:"composition_key"`
+	VersionNumber      int64   `json:"version_number"`
+	CompositionDigest  *string `json:"composition_digest"`
+	StablePrefixDigest *string `json:"stable_prefix_digest"`
+	ResolverVersion    *string `json:"resolver_version"`
+	Status             string  `json:"status"`
+	ProjectID          *string `json:"project_id"`
+	PinnedLayers       any     `json:"pinned_layers"`
+	EffectiveAgent     any     `json:"effective_agent"`
+	Provenance         any     `json:"provenance"`
+	Reused             *bool   `json:"reused"`
+	Raw                M       `json:"-"`
+}
+
+func (m *AgentComposition) UnmarshalJSON(b []byte) error {
+	type plain AgentComposition
 	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
 		return err
 	}

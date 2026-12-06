@@ -46,9 +46,14 @@ const NAMES = {
   "creative.graphs.list": "CreativeGraphSummary", "creative.graphs.get": "CreativeGraph", "creative.executions.submit": "CreativeExecutionSubmitted",
   "creative.executions.list": "CreativeExecutionSummary", "creative.executions.get": "CreativeExecution",
   "creative.executions.cancel": "CreativeExecutionCancelResult", "creative.assets.content": "CreativeAssetContent",
+  "agents.create": "AgentSaved", "agents.update": "AgentSaved", "agents.publish": "PublishStarted", "release_pipelines.get": "ReleasePipeline",
+  "governance.actions.check": "ActionCheck", "governance.actions.report_result": "ActionResult",
+  "agent_layers.list": "AgentLayer", "agent_layers.create": "AgentLayer", "agent_layers.versions.list": "AgentLayerVersion",
+  "agent_layers.versions.create": "AgentLayerVersion", "agent_compositions.create": "AgentComposition",
+  "agent_compositions.list": "AgentComposition", "agent_compositions.get": "AgentComposition",
 };
 const NESTED = { McpServerListServer: "McpServer", HealthReadyCheck: "HealthCheck", WorkflowListWorkflow: "Workflow", WorkflowRunListRun: "WorkflowRunSummary", BrainContextResolutionEntrie: "BrainContextEntry",
-  CreativeNodeCatalogNode: "CreativeNode", WorkflowVersionListVersion: "WorkflowVersionSummary", WorkflowVersionListActivation: "WorkflowActivation",
+  CreativeNodeCatalogNode: "CreativeNode", WorkflowVersionListVersion: "WorkflowVersionSummary", WorkflowVersionListActivation: "WorkflowActivation", PublishStartedPipeline: "ReleasePipeline",
   McpToolDiscoveryTool: "McpTool", AdapterListAdapter: "AdapterSummary", AdapterGatesGate: "AdapterGate" };
 const ENVELOPE = new Set(["items", "total", "returned", "limit", "truncated", "ordering", "continuation", "truncation", "next_cursor"]);
 

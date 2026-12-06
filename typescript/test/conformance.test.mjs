@@ -284,3 +284,98 @@ test("30 creative cancel", async () => {
 test("31 creative asset bytes", async () => {
   assert.deepEqual([...(await k.creative.assets.content("as1"))], [0x89, 0x50, 0x4e, 0x47, 0, 1, 2, 0xff]);
 });
+test("32 agent create and update", async () => {
+  await reset();
+  const a = await k.agents.create({ name: "Bot", project_id: "p1" });
+  assert.equal(a.id, "a2");
+  const u = await k.agents.update("a2", { description: "d" });
+  assert.equal(u.description, "d");
+  const [c, p] = await log();
+  assert.deepEqual([c.method, c.path, c.body], ["POST", "/api/v1/agents", { name: "Bot", project_id: "p1" }]);
+  assert.deepEqual([p.method, p.path, p.body], ["PUT", "/api/v1/agents/a2", { description: "d" }]);
+  assert.ok(c.headers["idempotency-key"] && p.headers["idempotency-key"]);
+});
+test("33 publish and wait", async () => {
+  await reset();
+  const s = await k.agents.publish("a2", { composition_version_id: "cv1" });
+  assert.equal(s.pipeline.id, "pl1");
+  assert.deepEqual((await log())[0].body, { composition_version_id: "cv1" });
+  assert.equal((await k.releasePipelines.get("pl1")).status, "running");
+  await reset();
+  const done = await k.agents.publishAndWait("a2", { composition_version_id: "cv1" }, { intervalMs: 1 });
+  assert.equal(done.status, "succeeded");
+  await reset();
+  assert.equal((await k.agents.publishAndWait("a2", {}, { intervalMs: 1 })).status, "succeeded");
+  assert.deepEqual((await log())[0].body, {});
+  await assert.rejects(k.agents.publishAndWait("gated", { composition_version_id: "cv1" }, { intervalMs: 1 }),
+    (e) => e instanceof ApprovalRequiredError && e.approvalId === "pl2");
+});
+test("34 external action governance", async () => {
+  await reset();
+  const c = await k.governance.checkAction({ tool: "send_email", effect: "external", arguments: { to: "x" }, project_id: "p1" });
+  assert.deepEqual([c.decision, c.action_id], ["allow", "ga1"]);
+  const r = await k.governance.reportResult("ga1", "success", 12);
+  assert.equal(r.status, "completed");
+  let l = await log();
+  assert.deepEqual([l[0].path, l[0].body], ["/api/v1/governance/actions/check", { tool: "send_email", effect: "external", arguments: { to: "x" }, project_id: "p1" }]);
+  assert.deepEqual([l[1].path, l[1].body], ["/api/v1/governance/actions/ga1/result", { status: "success", duration_ms: 12 }]);
+  await reset();
+  let ran = 0;
+  assert.equal(await k.governance.guard("wire", { amount: 1 }, () => { ran++; return "ok"; }, { intervalMs: 1 }), "ok");
+  assert.equal(ran, 1);
+  l = await log();
+  assert.ok(l.some((x) => x.path === "/api/v1/governance/approvals/ap1/status"));
+  assert.equal(l.find((x) => x.path === "/api/v1/governance/actions/ga2/result").body.status, "success");
+  await assert.rejects(k.governance.guard("rm", {}, () => { ran++; }), (e) => e instanceof PermissionDeniedError && e.code === "policy_denied");
+  assert.equal(ran, 1);
+});
+test("35 agent handle", async () => {
+  await reset();
+  const a = k.agent("a3");
+  assert.equal((await a.invoke("hi")).answer, "echo:hi");
+  assert.deepEqual((await a.batch(["x", "y"])).map((r) => r.answer), ["echo:x", "echo:y"]);
+  assert.equal((await a.ainvoke("z")).answer, "echo:z");
+  const types = [];
+  for await (const e of a.stream("hi")) types.push(e.type);
+  assert.deepEqual(types, ["run.started", "run.completed"]);
+  const run = (await log()).find((x) => x.method === "POST" && x.body?.task === "hi" && x.body?.run_id);
+  assert.match(run.body.run_id, /^[0-9a-f-]{36}$/);
+});
+test("36 layers and compositions", async () => {
+  await reset();
+  assert.equal((await k.agentLayers.list({ layer_kind: "archetype" })).items[0].layer_key, "enterprise-research");
+  const body = { layer_kind: "organization", layer_key: "org:o1", display_name: "Org", project_id: "p1" };
+  assert.equal((await k.agentLayers.create(body)).id, "L1");
+  const v = await k.agentLayers.versions.create("L1", { semver: "1.0.0", contributes: {} });
+  assert.deepEqual([v.semver, v.status], ["1.0.0", "draft"]);
+  assert.equal((await k.agentLayers.versions.list("L1")).items.length, 1);
+  const cb = { composition_key: "agent-a2", project_id: "p1", layers: [{ layer_kind: "archetype", layer_key: "enterprise-research" }] };
+  assert.equal((await k.agentCompositions.create(cb)).id, "cv1");
+  const l = await k.agentCompositions.list({ project_id: "p1" });
+  assert.deepEqual([l.items.length, l.items[0].composition_key], [1, "agent-a2"]);
+  assert.equal((await k.agentCompositions.get("cv1")).id, "cv1");
+  const lg = await log();
+  assert.equal(lg[0].query, "?layer_kind=archetype");
+  assert.deepEqual([lg[1].method, lg[1].path, lg[1].body], ["POST", "/api/v1/agent-layers", body]);
+  assert.deepEqual([lg[4].path, lg[4].body], ["/api/v1/agent-compositions", cb]);
+});
+test("37 compose", async () => {
+  await reset();
+  const c = await k.agents.compose("a2", { archetype: "enterprise-research", instructions: "Be brief.", model: "m1" });
+  assert.equal(c.id, "cv1");
+  let lg = await log();
+  assert.deepEqual(lg.find((x) => x.method === "PUT").body, { model_name: "m1" });
+  const layer = lg.find((x) => x.method === "POST" && x.path === "/api/v1/agent-layers").body;
+  assert.deepEqual([layer.layer_kind, layer.layer_key, layer.project_id], ["organization", "org:o1", "p1"]);
+  const sections = [{ name: "identity", content: "You are Bot." }, { name: "instructions", content: "Be brief." }];
+  assert.deepEqual(lg.find((x) => x.path === "/api/v1/agent-layers/L1/versions" && x.method === "POST").body,
+    { semver: "1.0.0", contributes: { prompt_sections: sections, tools: { deny: ["web_search", "read_document"] } } });
+  const comp = { composition_key: "agent-a2", project_id: "p1", layers: [{ layer_kind: "archetype", layer_key: "enterprise-research", semver: "1.2.0" },
+    { layer_kind: "organization", layer_key: "org:o1", semver: "1.0.0" }] };
+  assert.deepEqual(lg.find((x) => x.path === "/api/v1/agent-compositions").body, comp);
+  const n = lg.length;
+  await k.agents.compose("a2", { archetype: "enterprise-research", instructions: "Be brief." });
+  lg = (await log()).slice(n);
+  assert.ok(!lg.some((x) => x.method === "PUT" || (x.method === "POST" && x.path.startsWith("/api/v1/agent-layers"))));
+  assert.deepEqual(lg.find((x) => x.path === "/api/v1/agent-compositions").body, comp);
+});

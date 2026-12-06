@@ -8,11 +8,11 @@ Base URL: `https://api.bluehawks.ai/api/v1`. Every operation needs `Authorizatio
 |---|---|
 | [Health](health.md) | `health.health`, `health.live`, `health.ready` |
 | [Capabilities](capabilities.md) | `capabilities.catalog`, `capabilities.list`, `capabilities.get` |
-| [Agents](agents.md) | `agents.list`, `agents.get`, `agents.versions`, `agents.activity`, `agents.stats`, `agents.memory`, `agents.runtime_tools`, `agents.run` |
+| [Agents](agents.md) | `agents.list`, `agents.create`, `agents.get`, `agents.update`, `agents.versions`, `agents.activity`, `agents.stats`, `agents.memory`, `agents.runtime_tools`, `agents.run`, `agents.publish` |
 | [Runs](runs.md) | `runs.list`, `runs.get`, `runs.cancel`, `runs.trace`, `runs.brain_context`, `runs.events` |
 | [Artifacts](artifacts.md) | `artifacts.list`, `artifacts.get`, `artifacts.content` |
 | [Projects](projects.md) | `projects.list`, `projects.get` |
-| [Governance](governance.md) | `governance.approvals.list`, `governance.approvals.get`, `governance.approvals.decide`, `governance.approvals.status`, `governance.policies.list`, `governance.approval_rules.list`, `governance.consents.me`, `governance.compliance_report` |
+| [Governance](governance.md) | `governance.approvals.list`, `governance.approvals.get`, `governance.approvals.decide`, `governance.approvals.status`, `governance.policies.list`, `governance.approval_rules.list`, `governance.consents.me`, `governance.compliance_report`, `governance.actions.check`, `governance.actions.report_result` |
 | [Organisation memory](org_memory.md) | `org_memory.list`, `org_memory.propose`, `org_memory.get`, `org_memory.pending` |
 | [My agent memories](me.md) | `me.agent_memories.list`, `me.agent_memories.forget`, `me.agent_memories.keep`, `me.agent_memories.restore` |
 | [MCP servers and tools](mcp.md) | `mcp.servers.list`, `mcp.tools.discover`, `mcp.tools.call` |
@@ -28,6 +28,9 @@ Base URL: `https://api.bluehawks.ai/api/v1`. Every operation needs `Authorizatio
 | [Creative engine](creative.md) | `creative.nodes.list`, `creative.graphs.compile`, `creative.graphs.import`, `creative.graphs.list`, `creative.graphs.get`, `creative.executions.submit`, `creative.executions.list`, `creative.executions.get`, `creative.executions.cancel`, `creative.assets.content` |
 | [Model factory](model_factory.md) | `model_factory.adapters.promote`, `model_factory.canaries.rollback`, `model_factory.adapters.list`, `model_factory.adapters.get`, `model_factory.adapters.evaluations`, `model_factory.adapters.evaluation_status`, `model_factory.adapters.gates`, `model_factory.jobs.list`, `model_factory.jobs.get` |
 | [Models](models.md) | `models.list` |
+| [Release pipelines](release_pipelines.md) | `release_pipelines.get` |
+| [Agent layers](agent_layers.md) | `agent_layers.list`, `agent_layers.create`, `agent_layers.versions.list`, `agent_layers.versions.create` |
+| [Agent compositions](agent_compositions.md) | `agent_compositions.create`, `agent_compositions.list`, `agent_compositions.get` |
 
 ## Shared schemas
 

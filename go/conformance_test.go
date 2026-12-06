@@ -573,4 +573,136 @@ func TestConformanceV02(t *testing.T) {
 			t.Fatalf("%x", b)
 		}
 	})
+	body := func(x logged) map[string]any { m, _ := x.Body.(map[string]any); return m }
+	t.Run("32 agent create and update", func(t *testing.T) {
+		http.Post(base+"/__reset", "", nil)
+		a, err := c.Agents.Create(ctx, M{"name": "Bot", "project_id": "p1"}, "")
+		must(err)
+		u, err := c.Agents.Update(ctx, "a2", M{"description": "d"}, "")
+		must(err)
+		l := requests(t, base)
+		if a.ID != "a2" || u.Raw["description"] != "d" || l[0].Path != "/api/v1/agents" || body(l[0])["project_id"] != "p1" ||
+			l[1].Method != "PUT" || l[1].Path != "/api/v1/agents/a2" || l[0].Headers["idempotency-key"] == "" || l[1].Headers["idempotency-key"] == "" {
+			t.Fatal(a, u, l)
+		}
+	})
+	t.Run("33 publish and wait", func(t *testing.T) {
+		http.Post(base+"/__reset", "", nil)
+		s, err := c.Agents.Publish(ctx, "a2", M{"composition_version_id": "cv1"}, "")
+		must(err)
+		g, err := c.ReleasePipelines.Get(ctx, "pl1")
+		must(err)
+		if s.Pipeline.ID != "pl1" || g.Status != "running" || body(requests(t, base)[0])["composition_version_id"] != "cv1" {
+			t.Fatal(s, g)
+		}
+		http.Post(base+"/__reset", "", nil)
+		d, err := c.Agents.PublishAndWait(ctx, "a2", M{"composition_version_id": "cv1"}, time.Millisecond, time.Minute)
+		must(err)
+		http.Post(base+"/__reset", "", nil)
+		if d2, err := c.Agents.PublishAndWait(ctx, "a2", nil, time.Millisecond, time.Minute); err != nil || d2.Status != "succeeded" || len(body(requests(t, base)[0])) != 0 {
+			t.Fatal(d2, err)
+		}
+		if d.Status != "succeeded" {
+			t.Fatal(d)
+		}
+		if _, err = c.Agents.PublishAndWait(ctx, "gated", M{"composition_version_id": "cv1"}, time.Millisecond, time.Minute); !IsApprovalRequired(err) || asErr(err).ApprovalID() != "pl2" {
+			t.Fatal(err)
+		}
+	})
+	t.Run("34 external action governance", func(t *testing.T) {
+		http.Post(base+"/__reset", "", nil)
+		r, err := c.Governance.CheckAction(ctx, ActionCheckRequest{Tool: "send_email", Effect: "external", Arguments: M{"to": "x"}, ProjectID: "p1"})
+		must(err)
+		rr, err := c.Governance.ReportResult(ctx, "ga1", "success", 12*time.Millisecond)
+		must(err)
+		l := requests(t, base)
+		if r.Decision != "allow" || r.ActionID != "ga1" || rr.Status != "completed" || l[0].Path != "/api/v1/governance/actions/check" ||
+			body(l[0])["project_id"] != "p1" || l[1].Path != "/api/v1/governance/actions/ga1/result" || body(l[1])["duration_ms"] != 12.0 {
+			t.Fatal(r, rr, l)
+		}
+		http.Post(base+"/__reset", "", nil)
+		ran := 0
+		must(c.Governance.Guard(ctx, ActionCheckRequest{Tool: "wire", Arguments: M{"amount": 1}}, time.Millisecond, time.Minute, func() error { ran++; return nil }))
+		ok := false
+		for _, x := range requests(t, base) {
+			ok = ok || (x.Path == "/api/v1/governance/actions/ga2/result" && body(x)["status"] == "success")
+		}
+		if ran != 1 || !ok {
+			t.Fatal(ran, ok)
+		}
+		err = c.Governance.Guard(ctx, ActionCheckRequest{Tool: "rm"}, time.Millisecond, time.Minute, func() error { ran++; return nil })
+		if !IsPermissionDenied(err) || asErr(err).Code != "policy_denied" || ran != 1 {
+			t.Fatal(err, ran)
+		}
+	})
+	t.Run("35 agent handle", func(t *testing.T) {
+		http.Post(base+"/__reset", "", nil)
+		a := c.Agent("a3")
+		r, err := a.Invoke(ctx, "hi")
+		must(err)
+		b, err := a.Batch(ctx, []string{"x", "y"})
+		must(err)
+		var types []string
+		_, err = a.Stream(ctx, "hi", func(e RunEvent) bool { types = append(types, e.Type); return true })
+		must(err)
+		if *r.Answer != "echo:hi" || *b[0].Answer != "echo:x" || *b[1].Answer != "echo:y" || strings.Join(types, ",") != "run.started,run.completed" {
+			t.Fatal(r, b, types)
+		}
+	})
+	t.Run("36 layers and compositions", func(t *testing.T) {
+		http.Post(base+"/__reset", "", nil)
+		ls, err := c.AgentLayers.List(ctx, "archetype", true)
+		must(err)
+		l1, err := c.AgentLayers.Create(ctx, M{"layer_kind": "organization", "layer_key": "org:o1", "display_name": "Org", "project_id": "p1"})
+		must(err)
+		v, err := c.AgentLayers.CreateVersion(ctx, "L1", M{"semver": "1.0.0", "contributes": M{}})
+		must(err)
+		vs, err := c.AgentLayers.Versions(ctx, "L1")
+		must(err)
+		cb := M{"composition_key": "agent-a2", "project_id": "p1", "layers": []any{M{"layer_kind": "archetype", "layer_key": "enterprise-research"}}}
+		cv, err := c.AgentCompositions.Create(ctx, cb)
+		must(err)
+		cl, err := c.AgentCompositions.List(ctx, "p1")
+		must(err)
+		g, err := c.AgentCompositions.Get(ctx, "cv1")
+		must(err)
+		if ls.Items[0].LayerKey != "enterprise-research" || l1.ID != "L1" || v.Semver != "1.0.0" || v.Status != "draft" || len(vs.Items) != 1 ||
+			cv.ID != "cv1" || len(cl.Items) != 1 || cl.Items[0].CompositionKey != "agent-a2" || g.ID != "cv1" {
+			t.Fatal(ls, l1, v, vs, cv, cl, g)
+		}
+		l := requests(t, base)
+		if !strings.Contains(l[0].Query, "layer_kind=archetype") || l[1].Method != "POST" || l[1].Path != "/api/v1/agent-layers" ||
+			jsonOf(l[4].Body) != `{"composition_key":"agent-a2","layers":[{"layer_key":"enterprise-research","layer_kind":"archetype"}],"project_id":"p1"}` {
+			t.Fatal(l)
+		}
+	})
+	t.Run("37 compose", func(t *testing.T) {
+		http.Post(base+"/__reset", "", nil)
+		cv, err := c.Agents.Compose(ctx, "a2", ComposeOptions{Archetype: "enterprise-research", Instructions: "Be brief.", Model: "m1"})
+		must(err)
+		first := requests(t, base)
+		_, err = c.Agents.Compose(ctx, "a2", ComposeOptions{Archetype: "enterprise-research", Instructions: "Be brief."})
+		must(err)
+		second := requests(t, base)[len(first):]
+		find := func(l []logged, m, p string) string {
+			for _, x := range l {
+				if x.Method == m && x.Path == p {
+					return jsonOf(x.Body)
+				}
+			}
+			return ""
+		}
+		comp := `{"composition_key":"agent-a2","layers":[{"layer_key":"enterprise-research","layer_kind":"archetype","semver":"1.2.0"},{"layer_key":"org:o1","layer_kind":"organization","semver":"1.0.0"}],"project_id":"p1"}`
+		if cv.ID != "cv1" || find(first, "PUT", "/api/v1/agents/a2") != `{"model_name":"m1"}` ||
+			!strings.Contains(find(first, "POST", "/api/v1/agent-layers"), `"layer_key":"org:o1"`) ||
+			find(first, "POST", "/api/v1/agent-layers/L1/versions") != `{"contributes":{"prompt_sections":[{"content":"You are Bot.","name":"identity"},{"content":"Be brief.","name":"instructions"}],"tools":{"deny":["web_search","read_document"]}},"semver":"1.0.0"}` ||
+			find(first, "POST", "/api/v1/agent-compositions") != comp || find(second, "POST", "/api/v1/agent-compositions") != comp {
+			t.Fatal(first)
+		}
+		for _, x := range second {
+			if x.Method == "PUT" || (x.Method == "POST" && strings.HasPrefix(x.Path, "/api/v1/agent-layers")) {
+				t.Fatal("second compose wrote", x)
+			}
+		}
+	})
 }

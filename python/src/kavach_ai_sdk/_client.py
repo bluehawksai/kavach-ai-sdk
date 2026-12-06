@@ -13,9 +13,9 @@ import httpx
 
 from . import models as m
 from .auth import ApiKeyCredential, CredentialProvider, new_traceparent
-from .errors import ConnectionError, KavachError, error_from
+from .errors import ApprovalRequiredError, ConnectionError, KavachError, NotFoundError, PermissionDeniedError, error_from
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 DEFAULT_BASE_URL = "https://api.bluehawks.ai/api/v1"
 _RETRY_STATUS = {429, 502, 503, 504}
 _STREAM_END = {"run.completed", "run.failed", "run.cancelled", "run.approval.required"}
@@ -56,6 +56,9 @@ class Kavach:
         self.health = _Health(self)
         self.capabilities = _Capabilities(self)
         self.agents = _Agents(self)
+        self.release_pipelines = _ReleasePipelines(self)
+        self.agent_layers = _AgentLayers(self)
+        self.agent_compositions = _AgentCompositions(self)
         self.runs = _Runs(self)
         self.artifacts = _Artifacts(self)
         self.projects = _Projects(self)
@@ -76,6 +79,10 @@ class Kavach:
         self.brain = _Brain(self)
         self.api_keys = _ApiKeys(self)
         self.service_grants = _ServiceGrants(self)
+
+    def agent(self, agent_id: str) -> "AgentHandle":
+        """A LangChain-style handle: ``invoke``, ``stream``, ``batch`` (+ ``ainvoke``, ``astream``, ``abatch``)."""
+        return AgentHandle(self, agent_id)
 
     def close(self) -> None:
         self._http.close()
@@ -362,6 +369,220 @@ class _Agents(_Res):
         return self._c._post(f"/agents/{_q(agent_id)}/run", {"task": task, **fields},
                              idempotency_key or str(uuid.uuid4()))
 
+    def create(self, *, name: str, project_id: str, idempotency_key: Optional[str] = None, **fields: Any) -> m.AgentSaved:
+        """Create an agent in a project. It runs only after a release is published (``publish``)."""
+        return self._c._post("/agents", {"name": name, "project_id": project_id, **fields}, idempotency_key or str(uuid.uuid4()))
+
+    def update(self, agent_id: str, body: Json, *, idempotency_key: Optional[str] = None) -> m.AgentSaved:
+        """Change the draft configuration; the live release is unchanged until the next publish."""
+        return self._c._put(f"/agents/{_q(agent_id)}", body, idempotency_key or str(uuid.uuid4()))
+
+    def publish(self, agent_id: str, *, composition_version_id: Optional[str] = None, idempotency_key: Optional[str] = None,
+                **fields: Any) -> m.PublishStarted:
+        """Start the release pipeline: the only way an agent becomes runnable. A member's publish
+        is a request an org admin accepts. Fields: governance_policy_id, redteam_suite_id."""
+        return self._c._post(f"/agents/{_q(agent_id)}/release-pipelines",
+                             {k: v for k, v in {"composition_version_id": composition_version_id, **fields}.items() if v is not None}, idempotency_key or str(uuid.uuid4()))
+
+    def publish_and_wait(self, agent_id: str, *, composition_version_id: Optional[str] = None, timeout: float = 1800.0,
+                         interval: float = 5.0, **fields: Any) -> m.ReleasePipeline:
+        """``publish``, then poll until live. Raises ApprovalRequiredError when the pipeline waits for a
+        person (``approval_id`` is the PIPELINE id: approve at /release-pipelines/{id}/approve), and
+        KavachError code ``publish_failed`` when it fails."""
+        p = self.publish(agent_id, composition_version_id=composition_version_id, **fields)
+        deadline = time.monotonic() + timeout
+        while True:
+            r = self._c.release_pipelines.get(str((p.get("pipeline") or {}).get("id")))
+            if _pipeline_done(r):
+                return r
+            if time.monotonic() > deadline:
+                raise KavachError("timed out waiting for the publish", code="publish_wait_timeout", body=r)
+            time.sleep(interval)
+
+    def compose(self, agent_id: str, *, archetype: str, instructions: Optional[str] = None,
+                model: Optional[str] = None, tools: Optional[List[str]] = None) -> m.AgentComposition:
+        """Build the agent's composition as the Studio's "Compose and evaluate" does: the archetype
+        (``agent_layers.list(layer_kind="archetype")``) under the organisation layer ``org:<org id>``, whose
+        version carries the agent's identity, ``instructions`` and ``tools`` (narrowing the
+        archetype's; none means no tools, as in the Studio). Keyed ``agent-<id>``, so ``publish`` finds it. ``model`` is recorded as the agent's
+        model_name. Org admin."""
+        agent = self.get(agent_id)
+        if model:
+            self.update(agent_id, {"model_name": model})
+        arch = next((l for l in self._c.agent_layers.list(layer_kind="archetype")["items"] if l.get("layer_key") == archetype), None)
+        arch_v = _published(self._c.agent_layers.versions.list(arch["id"])["items"] if arch else [], archetype)
+        key = f"org:{agent['organization_id']}"
+        layer = next((l for l in self._c.agent_layers.list(layer_kind="organization", include_factory=False)["items"]
+                      if l.get("layer_key") == key), None) or self._c.agent_layers.create(**_org_layer(key, agent))
+        want = _contributes(agent, instructions, tools, arch_v)
+        versions = self._c.agent_layers.versions.list(layer["id"])["items"]
+        semver = next((v["semver"] for v in versions if _same_contribution(v.get("contributes"), want)), None)
+        if semver is None:
+            semver = f"1.0.{len(versions)}"
+            self._c.agent_layers.versions.create(layer["id"], semver=semver, contributes=want)
+        return self._c.agent_compositions.create(**_composition(agent_id, agent, archetype, arch_v["semver"], key, semver))
+
+
+def _org_layer(key: str, agent: Any) -> Json:
+    return {"layer_kind": "organization", "layer_key": key, "display_name": "Organisation overlay",
+            "description": "Organisation-owned configuration layer; each agent composition pins one version",
+            "project_id": agent.get("project_id")}
+
+
+def _published(versions: List[Any], archetype: str) -> Any:
+    """The archetype's latest published version (versions are listed newest first)."""
+    v = next((v for v in versions if v.get("status") == "published"), None)
+    if v is None:
+        raise KavachError(f"no published archetype {archetype!r}", code="unknown_archetype")
+    return v
+
+
+def _contributes(agent: Any, instructions: Optional[str], tools: Optional[List[str]], arch_v: Any) -> Json:
+    sections = [{"name": "identity", "content": f"You are {agent.get('name')}."}]
+    if instructions and instructions.strip():
+        sections.append({"name": "instructions", "content": instructions.strip()})
+    # As the Studio: allow narrows the archetype's tools; no tools needs deny, since an empty allow narrows nothing.
+    arch_tools = ((arch_v.get("contributes") or {}).get("tools") or {}).get("allow") or []
+    slot = {"allow": list(tools)} if tools else {"deny": list(arch_tools)} if arch_tools else None
+    return {"prompt_sections": sections, **({"tools": slot} if slot else {})}
+
+
+def _same_contribution(have: Any, want: Json) -> bool:
+    """Same prompt sections, same tool narrowing and no other slot: that version can be pinned again."""
+    def norm(x: Any) -> Any:
+        t = x.get("tools") or {}
+        return ([[s.get("name"), s.get("content")] for s in x.get("prompt_sections") or []],
+                sorted(t.get("allow") or []), sorted(t.get("deny") or []),
+                sorted(k for k in x if k not in ("prompt_sections", "tools")))
+    return isinstance(have, dict) and norm(have) == norm(want)
+
+
+def _composition(agent_id: str, agent: Any, archetype: str, arch_semver: str, key: str, semver: str) -> Json:
+    return {"composition_key": f"agent-{agent_id}", "project_id": agent.get("project_id"),
+            "layers": [{"layer_kind": "archetype", "layer_key": archetype, "semver": arch_semver},
+                       {"layer_kind": "organization", "layer_key": key, "semver": semver}]}
+
+
+class _AgentLayerVersions(_Res):
+    def list(self, layer_id: str) -> m.AgentLayerVersionList:
+        return self._c._get(f"/agent-layers/{_q(layer_id)}/versions")
+
+    def create(self, layer_id: str, *, semver: str, contributes: Json, requires: Optional[Json] = None) -> m.AgentLayerVersion:
+        """An immutable version (org admin). Identical content is a 409."""
+        body = {"semver": semver, "contributes": contributes, **({"requires": requires} if requires is not None else {})}
+        return self._c._post(f"/agent-layers/{_q(layer_id)}/versions", body)
+
+
+class _AgentLayers(_Res):
+    """The layers an agent is composed from: platform archetypes and the organisation's own layers."""
+    def __init__(self, c: Kavach):
+        super().__init__(c); self.versions = _AgentLayerVersions(c)
+
+    def list(self, *, layer_kind: Optional[str] = None, include_factory: Optional[bool] = None) -> m.AgentLayerList:
+        return self._c._get("/agent-layers", layer_kind=layer_kind,
+                            include_factory=None if include_factory is None else str(include_factory).lower())
+
+    def create(self, *, layer_kind: str, layer_key: str, display_name: str, **fields: Any) -> m.AgentLayer:
+        """A tenant layer (org admin), e.g. the organisation overlay ``org:<org id>``. Fields: description, project_id, ..."""
+        return self._c._post("/agent-layers", {"layer_kind": layer_kind, "layer_key": layer_key, "display_name": display_name,
+                                               **{k: v for k, v in fields.items() if v is not None}})
+
+
+class _AgentCompositions(_Res):
+    """Composition versions: what ``agents.publish`` evaluates and releases."""
+    def create(self, *, composition_key: str, project_id: str, layers: List[Json]) -> m.AgentComposition:
+        """Resolve a layer stack (org admin). Use ``agent-<agent id>`` for an agent. Idempotent (``reused``)."""
+        return self._c._post("/agent-compositions", {"composition_key": composition_key, "project_id": project_id, "layers": layers})
+
+    def list(self, *, project_id: Optional[str] = None) -> m.AgentCompositionList:
+        return self._c._get("/agent-compositions", project_id=project_id)
+
+    def get(self, composition_id: str) -> m.AgentComposition:
+        return self._c._get(f"/agent-compositions/{_q(composition_id)}")
+
+
+def _pipeline_done(p: Any) -> bool:
+    """True when live; raises when failed or waiting for a person; False while running."""
+    s = p.get("status")
+    if s == "succeeded":
+        return True
+    if s in ("failed", "cancelled"):
+        raise KavachError(str(p.get("failure_reason") or f"publish {s}"), code="publish_failed", body=p)
+    if s in ("awaiting_approval", "requested"):
+        raise ApprovalRequiredError(f"publish {s}", 423, "approval_required", {**p, "approval_id": p.get("id"), "pipeline_id": p.get("id")})
+    return False
+
+
+class _ReleasePipelines(_Res):
+    def get(self, pipeline_id: str) -> m.ReleasePipeline:
+        """A publish's state and stages."""
+        return self._c._get(f"/release-pipelines/{_q(pipeline_id)}")
+
+
+class AgentHandle:
+    """LangChain-style handle on one agent: ``invoke``, ``stream``, ``batch`` and their async
+    twins ``ainvoke``, ``astream``, ``abatch`` (run in a worker thread)."""
+
+    def __init__(self, c: "Kavach", agent_id: str):
+        self._c, self.id = c, agent_id
+
+    def invoke(self, input: Any, **fields: Any) -> m.RunResult:
+        task, extra = _task(input, fields)
+        return self._c.agents.run(self.id, task, **extra)
+
+    def batch(self, inputs: List[Any], **fields: Any) -> List[m.RunResult]:
+        return [self.invoke(i, **fields) for i in inputs]
+
+    def stream(self, input: Any, **fields: Any) -> Iterator[m.RunEvent]:
+        """Start the run with a client-chosen id and yield its events while it executes."""
+        import threading
+        task, extra = _task(input, fields)
+        run_id = extra.setdefault("run_id", str(uuid.uuid4()))
+        out: Dict[str, Any] = {}
+        def go() -> None:
+            try:
+                out["r"] = self._c.agents.run(self.id, task, **extra)
+            except BaseException as e:  # re-raised below
+                out["e"] = e
+        t = threading.Thread(target=go, daemon=True); t.start()
+        for i in range(41):
+            try:
+                yield from self._c.runs.events(run_id)
+                break
+            except NotFoundError:  # the stream is 404 until the run row exists
+                if i == 40:
+                    raise
+                time.sleep(0.25)
+        t.join()
+        if "e" in out:
+            raise out["e"]
+
+    async def ainvoke(self, input: Any, **fields: Any) -> m.RunResult:
+        import asyncio
+        return await asyncio.to_thread(self.invoke, input, **fields)
+
+    async def abatch(self, inputs: List[Any], **fields: Any) -> List[m.RunResult]:
+        import asyncio
+        return list(await asyncio.gather(*(self.ainvoke(i, **fields) for i in inputs)))
+
+    async def astream(self, input: Any, **fields: Any):
+        import asyncio
+        it = self.stream(input, **fields)
+        end = object()
+        while True:
+            ev = await asyncio.to_thread(next, it, end)
+            if ev is end:
+                return
+            yield ev
+
+
+def _task(input: Any, fields: Json):
+    """``"text"`` or ``{"task": ..., ...}`` -> (task, other fields)."""
+    if isinstance(input, dict):
+        d = {**input, **fields}
+        return d.pop("task"), d
+    return input, dict(fields)
+
 
 class _Runs(_Res):
     def list(self, *, limit: Optional[int] = None, offset: Optional[int] = None, **filters: Any) -> m.RunSummaryList:
@@ -498,6 +719,55 @@ class _Governance(_Res):
         self.approvals = _Approvals(c)
         self.policies: _Simple[m.PolicyList] = _Simple(c, "/governance/policies")
         self.approval_rules: _Simple[m.ApprovalRuleList] = _Simple(c, "/governance/approval-rules")
+
+    def check_action(self, *, tool: str, effect: str = "external", arguments: Optional[Json] = None,
+                     arguments_digest: Optional[str] = None, project_id: Optional[str] = None,
+                     agent_name: Optional[str] = None, framework: Optional[str] = None,
+                     session_id: Optional[str] = None, trace_id: Optional[str] = None) -> m.ActionCheck:
+        """Ask the policy gate whether an EXTERNAL agent may make one tool call. ``decision`` is
+        allow | deny (``rule_id``) | approval_required (``approval_id``: wait with ``approvals.wait``,
+        then repeat the identical check). Arguments are hashed, never stored."""
+        body = {"tool": tool, "effect": effect, "arguments": arguments, "arguments_digest": arguments_digest,
+                "project_id": project_id, "agent_name": agent_name, "framework": framework,
+                "session_id": session_id, "trace_id": trace_id}
+        return self._c._post("/governance/actions/check", {k: v for k, v in body.items() if v is not None})
+
+    def report_result(self, action_id: str, status: str, duration_ms: Optional[int] = None, *,
+                      output_digest: Optional[str] = None, output_bytes: Optional[int] = None,
+                      error_code: Optional[str] = None) -> m.ActionResult:
+        """Report how an allowed action ended (``success`` / ``error``). Digests and counts only."""
+        body = {"status": status, "duration_ms": None if duration_ms is None else max(0, int(duration_ms)),
+                "output_digest": output_digest, "output_bytes": output_bytes, "error_code": error_code}
+        return self._c._post(f"/governance/actions/{_q(action_id)}/result", {k: v for k, v in body.items() if v is not None})
+
+    def guard(self, tool: str, args: Json, fn: Callable[[], T], *, effect: str = "external",
+              timeout: float = 900.0, interval: float = 5.0, **context: Any) -> T:
+        """Check, wait for an approval when needed, run ``fn``, report the result. A denial raises
+        PermissionDeniedError (code ``policy_denied``) and ``fn`` never runs. Context: project_id,
+        agent_name, framework, session_id, trace_id."""
+        c = self._approved(tool, args, effect, timeout, interval, context)
+        t0 = time.monotonic()
+        try:
+            out = fn()
+        except BaseException as e:
+            try:
+                self.report_result(c["action_id"], "error", int((time.monotonic() - t0) * 1000), error_code=type(e).__name__[:100])
+            except KavachError:
+                pass
+            raise
+        self.report_result(c["action_id"], "success", int((time.monotonic() - t0) * 1000))
+        return out
+
+    def _approved(self, tool: str, args: Json, effect: str, timeout: float, interval: float, context: Json) -> Json:
+        c = self.check_action(tool=tool, effect=effect, arguments=args, **context)
+        if c.get("decision") == "approval_required":
+            a = self.approvals.wait(c["approval_id"], timeout=timeout, interval=interval)
+            if a.get("status") != "approved":
+                raise PermissionDeniedError(f"approval {a.get('status')}", 403, "approval_denied", a)
+            c = self.check_action(tool=tool, effect=effect, arguments=args, **context)
+        if c.get("decision") != "allow":
+            raise PermissionDeniedError(str(c.get("reason") or "blocked by policy"), 403, "policy_denied", c)
+        return c
 
     def my_consents(self) -> List[m.Consent]: return self._c._get("/governance/consents/me")
     def compliance_report(self) -> Any: return self._c._get("/governance/compliance-report")

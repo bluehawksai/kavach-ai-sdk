@@ -178,6 +178,18 @@ public sealed class Agent
     [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
 }
 
+/// <summary>AgentSaved (see openapi.json)</summary>
+public sealed class AgentSaved
+{
+    [JsonPropertyName("id")] public string? Id { get; set; }
+    [JsonPropertyName("name")] public string? Name { get; set; }
+    [JsonPropertyName("project_id")] public string? ProjectId { get; set; }
+    [JsonPropertyName("organization_id")] public string? OrganizationId { get; set; }
+    [JsonPropertyName("is_active")] public bool? IsActive { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
 /// <summary>a `agent_versions` row (to_jsonb); columns from the migrations</summary>
 public sealed class AgentVersion
 {
@@ -1846,6 +1858,107 @@ public sealed class TrainingJob
     [JsonPropertyName("started_at")] public string? StartedAt { get; set; }
     [JsonPropertyName("finished_at")] public string? FinishedAt { get; set; }
     [JsonPropertyName("corpus_screen")] public JsonElement? CorpusScreen { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>ReleasePipeline (see openapi.json)</summary>
+public sealed class ReleasePipeline
+{
+    [JsonPropertyName("id")] public string? Id { get; set; }
+    [JsonPropertyName("status")] public string? Status { get; set; }
+    [JsonPropertyName("current_stage")] public string? CurrentStage { get; set; }
+    [JsonPropertyName("subject_kind")] public string? SubjectKind { get; set; }
+    [JsonPropertyName("subject_id")] public string? SubjectId { get; set; }
+    [JsonPropertyName("subject_name")] public string? SubjectName { get; set; }
+    [JsonPropertyName("failure_stage")] public string? FailureStage { get; set; }
+    [JsonPropertyName("failure_reason")] public string? FailureReason { get; set; }
+    [JsonPropertyName("stages")] public List<JsonElement>? Stages { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>PublishStarted (see openapi.json)</summary>
+public sealed class PublishStarted
+{
+    [JsonPropertyName("pipeline")] public ReleasePipeline? Pipeline { get; set; }
+    [JsonPropertyName("idempotent_replay")] public bool? IdempotentReplay { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>ActionCheck (see openapi.json)</summary>
+public sealed class ActionCheck
+{
+    [JsonPropertyName("action_id")] public string? ActionId { get; set; }
+    [JsonPropertyName("run_id")] public string? RunId { get; set; }
+    [JsonPropertyName("trace_id")] public string? TraceId { get; set; }
+    [JsonPropertyName("decision")] public string? Decision { get; set; }
+    [JsonPropertyName("rule_id")] public string? RuleId { get; set; }
+    [JsonPropertyName("reason")] public string? Reason { get; set; }
+    [JsonPropertyName("approval_id")] public string? ApprovalId { get; set; }
+    [JsonPropertyName("arguments_digest")] public string? ArgumentsDigest { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>ActionResult (see openapi.json)</summary>
+public sealed class ActionResult
+{
+    [JsonPropertyName("action_id")] public string? ActionId { get; set; }
+    [JsonPropertyName("run_id")] public string? RunId { get; set; }
+    [JsonPropertyName("status")] public string? Status { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>AgentLayer (see openapi.json)</summary>
+public sealed class AgentLayer
+{
+    [JsonPropertyName("id")] public string? Id { get; set; }
+    [JsonPropertyName("layer_kind")] public string? LayerKind { get; set; }
+    [JsonPropertyName("layer_key")] public string? LayerKey { get; set; }
+    [JsonPropertyName("ordinal")] public long? Ordinal { get; set; }
+    [JsonPropertyName("organization_id")] public string? OrganizationId { get; set; }
+    [JsonPropertyName("department_id")] public string? DepartmentId { get; set; }
+    [JsonPropertyName("user_id")] public string? UserId { get; set; }
+    [JsonPropertyName("display_name")] public string? DisplayName { get; set; }
+    [JsonPropertyName("description")] public string? Description { get; set; }
+    [JsonPropertyName("is_active")] public bool? IsActive { get; set; }
+    [JsonPropertyName("is_factory")] public bool? IsFactory { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>AgentLayerVersion (see openapi.json)</summary>
+public sealed class AgentLayerVersion
+{
+    [JsonPropertyName("id")] public string? Id { get; set; }
+    [JsonPropertyName("layer_id")] public string? LayerId { get; set; }
+    [JsonPropertyName("semver")] public string? Semver { get; set; }
+    [JsonPropertyName("content_digest")] public string? ContentDigest { get; set; }
+    [JsonPropertyName("status")] public string? Status { get; set; }
+    [JsonPropertyName("prompt_tokens")] public long? PromptTokens { get; set; }
+    [JsonPropertyName("contributes")] public JsonElement? Contributes { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>AgentComposition (see openapi.json)</summary>
+public sealed class AgentComposition
+{
+    [JsonPropertyName("id")] public string? Id { get; set; }
+    [JsonPropertyName("composition_key")] public string? CompositionKey { get; set; }
+    [JsonPropertyName("version_number")] public long? VersionNumber { get; set; }
+    [JsonPropertyName("composition_digest")] public string? CompositionDigest { get; set; }
+    [JsonPropertyName("stable_prefix_digest")] public string? StablePrefixDigest { get; set; }
+    [JsonPropertyName("resolver_version")] public string? ResolverVersion { get; set; }
+    [JsonPropertyName("status")] public string? Status { get; set; }
+    [JsonPropertyName("project_id")] public string? ProjectId { get; set; }
+    [JsonPropertyName("pinned_layers")] public JsonElement? PinnedLayers { get; set; }
+    [JsonPropertyName("effective_agent")] public JsonElement? EffectiveAgent { get; set; }
+    [JsonPropertyName("provenance")] public JsonElement? Provenance { get; set; }
+    [JsonPropertyName("reused")] public bool? Reused { get; set; }
     /// <summary>Fields the server sent that this model does not name.</summary>
     [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
 }

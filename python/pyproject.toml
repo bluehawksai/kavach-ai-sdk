@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "kavach-ai-sdk"
-version = "0.2.0"
+version = "0.3.0"
 description = "Official Python SDK for the Kavach governed agent platform (preview)."
 readme = "README.md"
 license = "Apache-2.0"
@@ -13,6 +13,10 @@ dependencies = ["httpx>=0.25"]
 
 [project.optional-dependencies]
 test = ["pytest>=7"]
+langchain = ["langchain-core>=0.3"]
+langgraph = ["langchain-core>=0.3", "langgraph>=0.2"]
+crewai = ["crewai>=0.80"]
+openai-agents = ["openai-agents>=0.1"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/kavach_ai_sdk"]

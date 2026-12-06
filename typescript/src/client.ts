@@ -1,10 +1,10 @@
-import { ConnectionError, KavachError, errorFrom } from "./errors.js";
+import { ApprovalRequiredError, ConnectionError, KavachError, NotFoundError, PermissionDeniedError, errorFrom } from "./errors.js";
 import { parseSse } from "./sse.js";
 import type * as M from "./models.js";
 import { ApiKeyCredential, type CredentialProvider, newTraceparent } from "./auth.js";
 import type { CursorQuery, Json, ListEnvelope, RunEvent, RunRequest, RunResult } from "./types.js";
 
-export const VERSION = "0.2.0";
+export const VERSION = "0.3.0";
 const DEFAULT_BASE_URL = "https://api.bluehawks.ai/api/v1";
 const RETRY_STATUS = new Set([429, 502, 503, 504]);
 const TERMINAL = new Set(["run.completed", "run.failed", "run.cancelled", "run.approval.required"]);
@@ -92,7 +92,102 @@ export class Kavach {
         headers: { "Idempotency-Key": opts.idempotencyKey ?? crypto.randomUUID() },
         signal: opts.signal,
       }),
+    /** Create an agent in a project. It runs only after a release is published (`publish`). An Idempotency-Key is generated when not given. */
+    create: (body: { name: string; project_id: string; [k: string]: unknown }, opts: { idempotencyKey?: string } = {}) =>
+      this.post<M.AgentSaved>("/agents", body, opts.idempotencyKey ?? crypto.randomUUID()),
+    /** Change the agent's draft configuration; the live release is unchanged until the next publish. */
+    update: (agentId: string, body: Json, opts: { idempotencyKey?: string } = {}) =>
+      this.request<M.AgentSaved>("PUT", `/agents/${enc(agentId)}`, {
+        body, headers: { "Idempotency-Key": opts.idempotencyKey ?? crypto.randomUUID() },
+      }),
+    /**
+     * Start the release pipeline for a composition version: the only way an agent becomes runnable.
+     * A member's publish is a request an org admin accepts.
+     */
+    publish: (agentId: string, body: { composition_version_id?: string; governance_policy_id?: string; redteam_suite_id?: string; idempotency_key?: string },
+      opts: { idempotencyKey?: string } = {}) =>
+      this.post<M.PublishStarted>(`/agents/${enc(agentId)}/release-pipelines`, body, opts.idempotencyKey ?? crypto.randomUUID()),
+    /**
+     * `publish`, then poll the pipeline until it is live. Throws ApprovalRequiredError when it waits for a
+     * person (`awaiting_approval`, or a member's `requested` publish): `approvalId` is the PIPELINE id,
+     * approved at `/release-pipelines/{id}/approve` (or `/accept`). Throws KavachError code `publish_failed` on failure.
+     */
+    publishAndWait: async (agentId: string, body: { composition_version_id?: string; governance_policy_id?: string; redteam_suite_id?: string } = {},
+      opts: { timeoutMs?: number; intervalMs?: number; idempotencyKey?: string; signal?: AbortSignal } = {}) => {
+      const started = await this.agents.publish(agentId, body, opts);
+      return this.waitPipeline(String(started.pipeline?.id), opts);
+    },
+    /**
+     * Build the agent's composition the way the Studio's "Compose and evaluate" does: the archetype
+     * (`agentLayers.list({ layer_kind: "archetype" })`) under the organisation layer `org:<org id>`, whose
+     * version carries the agent's identity, `instructions` and `tools` (narrowing the archetype's; none given means no tools, as in the Studio).
+     * Keyed `agent-<id>`, so `publish` finds it. `model` is recorded as the agent's model_name. Org admin.
+     */
+    compose: async (agentId: string, opts: { archetype: string; instructions?: string; model?: string; tools?: string[] }) => {
+      const agent = (await this.agents.get(agentId)) as Json;
+      const org = String(agent.organization_id), projectId = String(agent.project_id);
+      if (opts.model) await this.agents.update(agentId, { model_name: opts.model });
+      // The archetype's latest published version: pinned exactly, and its tools are the most the agent may get.
+      const arch = (await this.agentLayers.list({ layer_kind: "archetype" })).items.find((l) => l.layer_key === opts.archetype);
+      const archVersion = arch && (await this.agentLayers.versions.list(String(arch.id))).items.find((v) => v.status === "published");
+      if (!archVersion) throw new KavachError(`no published archetype "${opts.archetype}"`, undefined, "unknown_archetype", null);
+      const archTools = (((archVersion.contributes as Json | undefined)?.tools as Json | undefined)?.allow ?? []) as string[];
+      const key = `org:${org}`;
+      const layer = (await this.agentLayers.list({ layer_kind: "organization", include_factory: false })).items.find((l) => l.layer_key === key)
+        ?? (await this.agentLayers.create({ layer_kind: "organization", layer_key: key, display_name: "Organisation overlay",
+          description: "Organisation-owned configuration layer; each agent composition pins one version", project_id: projectId }));
+      const sections = [{ name: "identity", content: `You are ${agent.name}.` },
+        ...(opts.instructions?.trim() ? [{ name: "instructions", content: opts.instructions.trim() }] : [])];
+      // As the Studio: `allow` narrows the archetype's tools; no tools needs `deny`, since an empty allow narrows nothing.
+      const tools = opts.tools?.length ? { allow: opts.tools } : archTools.length ? { deny: archTools } : undefined;
+      const contributes: Json = { prompt_sections: sections, ...(tools ? { tools } : {}) };
+      const versions = (await this.agentLayers.versions.list(String(layer.id))).items;
+      let semver = versions.find((v) => sameContribution(v.contributes as Json | undefined, contributes))?.semver;
+      if (!semver) {
+        semver = `1.0.${versions.length}`;
+        await this.agentLayers.versions.create(String(layer.id), { semver, contributes });
+      }
+      return this.agentCompositions.create({ composition_key: `agent-${agentId}`, project_id: projectId, layers: [
+        { layer_kind: "archetype", layer_key: opts.archetype, semver: archVersion.semver }, { layer_kind: "organization", layer_key: key, semver }] });
+    },
   };
+
+  /** The layers an agent is composed from: platform archetypes and the organisation's own layers. */
+  readonly agentLayers = {
+    list: (q: { layer_kind?: string; include_factory?: boolean } = {}) => this.get<ListEnvelope<M.AgentLayer>>("/agent-layers", q),
+    /** Create a tenant layer (org admin), e.g. the organisation overlay `org:<org id>`. */
+    create: (body: { layer_kind: string; layer_key: string; display_name: string; description?: string; project_id?: string; [k: string]: unknown }) =>
+      this.post<M.AgentLayer>("/agent-layers", body),
+    versions: {
+      list: (layerId: string) => this.get<ListEnvelope<M.AgentLayerVersion>>(`/agent-layers/${enc(layerId)}/versions`),
+      /** An immutable version (org admin). Identical content is a 409. */
+      create: (layerId: string, body: { semver: string; contributes: Json; requires?: Json }) =>
+        this.post<M.AgentLayerVersion>(`/agent-layers/${enc(layerId)}/versions`, body),
+    },
+  };
+
+  /** Composition versions: what `agents.publish` evaluates and releases. */
+  readonly agentCompositions = {
+    /** Resolve a layer stack (org admin). Use composition_key `agent-<agent id>` for an agent. Idempotent (`reused: true`). */
+    create: (body: { composition_key: string; project_id: string; layers: { layer_kind: string; layer_key: string; semver?: string }[] }) =>
+      this.post<M.AgentComposition>("/agent-compositions", body),
+    list: (q: { project_id?: string } = {}) => this.get<ListEnvelope<M.AgentComposition>>("/agent-compositions", q),
+    get: (compositionId: string) => this.get<M.AgentComposition>(`/agent-compositions/${enc(compositionId)}`),
+  };
+
+  /** The state of a publish (agents.publish). */
+  readonly releasePipelines = {
+    get: (pipelineId: string) => this.get<M.ReleasePipeline>(`/release-pipelines/${enc(pipelineId)}`),
+  };
+
+  /** A LangChain-style handle on one agent: `invoke`, `stream`, `batch`, and `ainvoke` / `astream` / `abatch` (the same; every call is async here). */
+  agent(agentId: string) {
+    const task = (input: string | RunRequest): RunRequest => (typeof input === "string" ? { task: input } : input);
+    const invoke = (input: string | RunRequest, opts: { signal?: AbortSignal } = {}) => this.agents.run(agentId, task(input), opts);
+    const batch = (inputs: (string | RunRequest)[], opts: { signal?: AbortSignal } = {}) => Promise.all(inputs.map((i) => invoke(i, opts)));
+    const stream = (input: string | RunRequest, opts: { signal?: AbortSignal } = {}) => this.streamAgent(agentId, task(input), opts);
+    return { id: agentId, invoke, batch, stream, ainvoke: invoke, abatch: batch, astream: stream };
+  }
 
   readonly runs = {
     list: (q: { limit?: number; offset?: number; [k: string]: string | number | undefined } = {}) =>
@@ -142,6 +237,47 @@ export class Kavach {
           await sleep(opts.intervalMs ?? 5_000);
         }
       },
+    },
+    /**
+     * Ask the policy gate whether an EXTERNAL agent may make one tool call: `decision` allow | deny (`rule_id`)
+     * | approval_required (`approval_id`: wait with `approvals.wait`, then repeat the identical check).
+     * `arguments` are used for the decision and hashed, never stored; or send `arguments_digest`.
+     */
+    checkAction: (body: { tool: string; effect?: string; arguments?: Json; arguments_digest?: string; project_id?: string;
+      agent_name?: string; framework?: string; session_id?: string; trace_id?: string }) =>
+      this.post<M.ActionCheck>("/governance/actions/check", body),
+    /** Report how an allowed action ended. Digests and counts only, never output. */
+    reportResult: (actionId: string, status: "success" | "error", durationMs?: number,
+      extra: { output_digest?: string; output_bytes?: number; error_code?: string } = {}) =>
+      this.post<M.ActionResult>(`/governance/actions/${enc(actionId)}/result`, {
+        status, ...(durationMs === undefined ? {} : { duration_ms: Math.max(0, Math.round(durationMs)) }), ...extra,
+      }),
+    /**
+     * Check, wait for an approval when one is needed (default 15 min), run `fn`, report the result.
+     * A denial throws PermissionDeniedError (code `policy_denied`, `ruleId`) and `fn` never runs.
+     */
+    guard: async <T>(tool: string, args: Json, fn: () => T | Promise<T>,
+      opts: { effect?: string; project_id?: string; agent_name?: string; framework?: string; session_id?: string; trace_id?: string;
+        timeoutMs?: number; intervalMs?: number } = {}): Promise<T> => {
+      const { timeoutMs, intervalMs, effect, ...ctx } = opts;
+      const body = { tool, effect: effect ?? "external", arguments: args, ...ctx };
+      let c = await this.governance.checkAction(body);
+      if (c.decision === "approval_required") {
+        const a = await this.governance.approvals.wait(String(c.approval_id), { timeoutMs, intervalMs });
+        if (a.status !== "approved") throw new PermissionDeniedError(`approval ${a.status}`, 403, "approval_denied", a);
+        c = await this.governance.checkAction(body);
+      }
+      if (c.decision !== "allow") throw new PermissionDeniedError(String(c.reason ?? "blocked by policy"), 403, "policy_denied", c);
+      const t0 = Date.now();
+      let out: T;
+      try {
+        out = await fn();
+      } catch (e) {
+        await this.governance.reportResult(String(c.action_id), "error", Date.now() - t0, { error_code: String((e as Error)?.name ?? "error").slice(0, 100) }).catch(() => undefined);
+        throw e;
+      }
+      await this.governance.reportResult(String(c.action_id), "success", Date.now() - t0);
+      return out;
     },
     policies: { list: (q: CursorQuery = {}) => this.get<ListEnvelope<M.Policy>>("/governance/policies", q) },
     approvalRules: { list: (q: CursorQuery = {}) => this.get<ListEnvelope<M.ApprovalRule>>("/governance/approval-rules", q) },
@@ -416,6 +552,39 @@ export class Kavach {
     }
   }
 
+  private async waitPipeline(pipelineId: string, opts: { timeoutMs?: number; intervalMs?: number; signal?: AbortSignal }) {
+    const deadline = Date.now() + (opts.timeoutMs ?? 30 * 60_000);
+    for (;;) {
+      const p = await this.releasePipelines.get(pipelineId);
+      if (p.status === "succeeded") return p;
+      if (p.status === "failed" || p.status === "cancelled")
+        throw new KavachError(String(p.failure_reason ?? `publish ${p.status}`), undefined, "publish_failed", p);
+      if (p.status === "awaiting_approval" || p.status === "requested")
+        throw new ApprovalRequiredError(`publish ${p.status}`, 423, "approval_required", { ...p, approval_id: p.id, pipeline_id: p.id });
+      if (Date.now() > deadline) throw new KavachError("timed out waiting for the publish", undefined, "publish_wait_timeout", p);
+      opts.signal?.throwIfAborted();
+      await sleep(opts.intervalMs ?? 5_000);
+    }
+  }
+
+  /** Start a run with a client-chosen id and stream its events while it executes. */
+  private async *streamAgent(agentId: string, req: RunRequest, opts: { signal?: AbortSignal }): AsyncGenerator<RunEvent> {
+    const runId = req.run_id ?? crypto.randomUUID();
+    const done = this.agents.run(agentId, { ...req, run_id: runId }, opts);
+    done.catch(() => undefined); // awaited below
+    for (let i = 0; ; i++) {
+      try {
+        yield* this.streamRunEvents(runId, opts);
+        break;
+      } catch (e) {
+        // The stream is 404 until the run row exists.
+        if (!(e instanceof NotFoundError) || i >= 40) throw e;
+        await sleep(250);
+      }
+    }
+    await done;
+  }
+
   private async runFinished(runId: string): Promise<boolean> {
     try {
       const r = (await this.runs.get(runId)) as { status?: string };
@@ -471,4 +640,19 @@ function retryAfter(res: Response): number | undefined {
   if (!v) return undefined;
   const s = Number(v);
   return Number.isFinite(s) ? s * 1000 : Math.max(0, Date.parse(v) - Date.now()) || undefined;
+}
+
+/** Same prompt sections, same tool narrowing and no other slot: that layer version can be pinned again. */
+function sameContribution(c: Json | undefined, want: Json): boolean {
+  if (!c) return false;
+  const norm = (x: Json) => {
+    const tools = (x.tools ?? {}) as { allow?: string[]; deny?: string[] };
+    return JSON.stringify({
+      p: ((x.prompt_sections ?? []) as Json[]).map((s) => [s.name, s.content]),
+      a: [...(tools.allow ?? [])].sort(),
+      d: [...(tools.deny ?? [])].sort(),
+      k: Object.keys(x).filter((k) => k !== "prompt_sections" && k !== "tools").sort(),
+    });
+  };
+  return norm(c) === norm(want);
 }

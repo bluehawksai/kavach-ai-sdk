@@ -30,7 +30,7 @@ You can also pass both in code (shown below).
 | Python | `pip install kavach-ai-sdk` (3.9+), import `kavach_ai_sdk` |
 | Go | `go get github.com/bluehawksai/kavach-ai-sdk/go` |
 | Rust | `kavach-ai-sdk = "0.1"` in `Cargo.toml` (tokio) |
-| Java | Maven `ai.bluehawks:kavach-ai-sdk:0.2.0` (Java 11+) |
+| Java | Maven `ai.bluehawks:kavach-ai-sdk:0.3.0` (Java 11+) |
 | .NET | `dotnet add package KavachAI.Sdk` (.NET 8) |
 
 Pin the exact version while the SDKs are in preview.
@@ -138,6 +138,9 @@ Console.WriteLine($"{res["stop_reason"]} {res["answer"]}");
 
 A run can also stop for governance reasons. Read
 [approvals and governance outcomes](concepts/governance.md) before you ship.
+
+No runnable agent yet? The [Quickstart](quickstart.md) creates one,
+publishes it and runs it.
 
 ## Try it without a Kavach account
 

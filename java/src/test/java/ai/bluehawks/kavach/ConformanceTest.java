@@ -323,5 +323,101 @@ class ConformanceTest {
         assertEquals("POST /api/v1/creative/executions/e1/cancel", log().get(0).path("method").asText() + " " + log().get(0).path("path").asText());
 
         assertArrayEquals(new byte[] {(byte) 0x89, 0x50, 0x4e, 0x47, 0, 1, 2, (byte) 0xff}, k.creative().assetContent("as1")); // 31
+
+        reset();                                                                             // 32
+        Models.AgentSaved created = k.agents().create(Kavach.JSON.createObjectNode().put("name", "Bot").put("project_id", "p1"), null);
+        Models.AgentSaved updated = k.agents().update("a2", Kavach.JSON.createObjectNode().put("description", "d"), null);
+        assertEquals("a2", created.id);
+        assertEquals("d", updated.extra().get("description"));
+        l = log();
+        assertEquals("POST /api/v1/agents p1", l.get(0).path("method").asText() + " " + l.get(0).path("path").asText() + " " + l.get(0).path("body").path("project_id").asText());
+        assertEquals("PUT /api/v1/agents/a2", l.get(1).path("method").asText() + " " + l.get(1).path("path").asText());
+        assertFalse(l.get(0).path("headers").path("idempotency-key").asText().isEmpty());
+        assertFalse(l.get(1).path("headers").path("idempotency-key").asText().isEmpty());
+
+        reset();                                                                             // 33
+        var cv = Kavach.JSON.createObjectNode().put("composition_version_id", "cv1");
+        assertEquals("pl1", k.agents().publish("a2", cv, null).pipeline.id);
+        assertEquals("cv1", log().get(0).path("body").path("composition_version_id").asText());
+        assertEquals("running", k.releasePipelines().get("pl1").status);
+        reset();
+        assertEquals("succeeded", k.agents().publishAndWait("a2", cv, Duration.ofMillis(1), Duration.ofMinutes(1)).status);
+        reset();
+        assertEquals("succeeded", k.agents().publishAndWait("a2", null, Duration.ofMillis(1), Duration.ofMinutes(1)).status);
+        assertEquals(0, log().get(0).path("body").size());
+        assertEquals("pl2", assertThrows(KavachException.ApprovalRequired.class,
+            () -> k.agents().publishAndWait("gated", cv, Duration.ofMillis(1), Duration.ofMinutes(1))).approvalId());
+
+        reset();                                                                             // 34
+        var chk = Kavach.JSON.createObjectNode().put("tool", "send_email").put("effect", "external").put("project_id", "p1");
+        chk.putObject("arguments").put("to", "x");
+        Models.ActionCheck ac = k.governance().checkAction(chk);
+        assertEquals("allow ga1", ac.decision + " " + ac.actionId);
+        assertEquals("completed", k.governance().reportResult("ga1", "success", Duration.ofMillis(12)).status);
+        l = log();
+        assertEquals(chk, l.get(0).path("body"));
+        assertEquals("/api/v1/governance/actions/ga1/result success 12", l.get(1).path("path").asText() + " " + l.get(1).path("body").path("status").asText() + " " + l.get(1).path("body").path("duration_ms").asText());
+        reset();
+        int[] ran = {0};
+        var wire = Kavach.JSON.createObjectNode().put("tool", "wire").put("effect", "external");
+        assertEquals("ok", k.governance().guard(wire, Duration.ofMillis(1), Duration.ofMinutes(1), () -> { ran[0]++; return "ok"; }));
+        assertEquals(1, ran[0]);
+        boolean reported = false;
+        for (JsonNode r : log()) reported |= r.path("path").asText().equals("/api/v1/governance/actions/ga2/result") && r.path("body").path("status").asText().equals("success");
+        assertTrue(reported);
+        var rm = Kavach.JSON.createObjectNode().put("tool", "rm").put("effect", "external");
+        assertEquals("policy_denied", assertThrows(KavachException.PermissionDenied.class,
+            () -> k.governance().guard(rm, Duration.ofMillis(1), Duration.ofMinutes(1), () -> { ran[0]++; return "x"; })).code());
+        assertEquals(1, ran[0]);
+
+        reset();                                                                             // 35
+        Kavach.AgentHandle h = k.agent("a3");
+        assertEquals("echo:hi", h.invoke("hi").answer);
+        List<Models.RunResult> b = h.batch(List.of("x", "y"));
+        assertEquals("echo:x echo:y", b.get(0).answer + " " + b.get(1).answer);
+        List<String> types = new ArrayList<>();
+        h.stream("hi", e -> types.add(e.type));
+        assertEquals(List.of("run.started", "run.completed"), types);
+
+        reset();                                                                             // 36
+        var M = Kavach.JSON;
+        assertEquals("enterprise-research", k.agentLayers().list("archetype", true).items.get(0).layerKey);
+        var lb = M.readTree("{\"layer_kind\":\"organization\",\"layer_key\":\"org:o1\",\"display_name\":\"Org\",\"project_id\":\"p1\"}");
+        assertEquals("L1", k.agentLayers().create(lb).id);
+        Models.AgentLayerVersion v = k.agentLayers().createVersion("L1", M.readTree("{\"semver\":\"1.0.0\",\"contributes\":{}}"));
+        assertEquals("1.0.0 draft", v.semver + " " + v.status);
+        assertEquals(1, k.agentLayers().versions("L1").items.size());
+        var cb = M.readTree("{\"composition_key\":\"agent-a2\",\"project_id\":\"p1\",\"layers\":[{\"layer_kind\":\"archetype\",\"layer_key\":\"enterprise-research\"}]}");
+        assertEquals("cv1", k.agentCompositions().create(cb).id);
+        var cl = k.agentCompositions().list("p1");
+        assertEquals("1 agent-a2", cl.items.size() + " " + cl.items.get(0).compositionKey);
+        assertEquals("cv1", k.agentCompositions().get("cv1").id);
+        JsonNode l36 = log();
+        assertTrue(l36.get(0).path("query").asText().contains("layer_kind=archetype"));
+        assertEquals(lb, l36.get(1).path("body"));
+        assertEquals(cb, l36.get(4).path("body"));
+
+        reset();                                                                             // 37
+        assertEquals("cv1", k.agents().compose("a2", "enterprise-research", "Be brief.", "m1", null).id);
+        JsonNode first = log();
+        var comp = M.readTree("{\"composition_key\":\"agent-a2\",\"project_id\":\"p1\",\"layers\":[{\"layer_kind\":\"archetype\",\"layer_key\":\"enterprise-research\",\"semver\":\"1.2.0\"},"
+            + "{\"layer_kind\":\"organization\",\"layer_key\":\"org:o1\",\"semver\":\"1.0.0\"}]}");
+        var ver = M.readTree("{\"semver\":\"1.0.0\",\"contributes\":{\"prompt_sections\":[{\"name\":\"identity\",\"content\":\"You are Bot.\"},{\"name\":\"instructions\",\"content\":\"Be brief.\"}],\"tools\":{\"deny\":[\"web_search\",\"read_document\"]}}}");
+        assertEquals(M.readTree("{\"model_name\":\"m1\"}"), find(first, "PUT", "/api/v1/agents/a2"));
+        assertEquals("org:o1 p1", find(first, "POST", "/api/v1/agent-layers").path("layer_key").asText() + " " + find(first, "POST", "/api/v1/agent-layers").path("project_id").asText());
+        assertEquals(ver, find(first, "POST", "/api/v1/agent-layers/L1/versions"));
+        assertEquals(comp, find(first, "POST", "/api/v1/agent-compositions"));
+        k.agents().compose("a2", "enterprise-research", "Be brief.", null, null);
+        JsonNode all = log();
+        var second = new ArrayList<JsonNode>();
+        for (int i = first.size(); i < all.size(); i++) second.add(all.get(i));
+        for (JsonNode r : second)
+            assertFalse(r.path("method").asText().equals("PUT") || (r.path("method").asText().equals("POST") && r.path("path").asText().startsWith("/api/v1/agent-layers")), r.toString());
+        assertEquals(comp, find(M.valueToTree(second), "POST", "/api/v1/agent-compositions"));
+    }
+
+    static JsonNode find(JsonNode log, String method, String path) {
+        for (JsonNode r : log) if (r.path("method").asText().equals(method) && r.path("path").asText().equals(path)) return r.path("body");
+        return null;
     }
 }

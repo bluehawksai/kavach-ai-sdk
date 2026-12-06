@@ -23,6 +23,28 @@ The agents the caller may run.
 | Java | `k.agents().list(Map.of(...))` |
 | .NET | `k.Agents.ListAsync(filters)` |
 
+## `agents.create`
+
+`POST /agents`
+
+Create an agent in a project. It is not runnable until a release is published (agents.publish).
+
+- Stability: stable within v0 (see [stability](../stability.md))
+- Auth: API key
+- Parameters: `Idempotency-Key` (header)
+- Request body: object: `name`, `description`, `system_prompt`, `model_name`, `specialty`, `task`, `tags`, `avatar_url`, `harness_profile`, `department`, `api_config`, `channels`, ...
+- Response 200: object: `id`, `name`, `project_id`, `organization_id`, `is_active`
+- Errors: `Error` envelope (see [errors](../concepts/errors.md))
+
+| Language | Call |
+|---|---|
+| TypeScript | `k.agents.create({ name, project_id })` |
+| Python | `k.agents.create(name=..., project_id=...)` |
+| Go | `c.Agents.Create(ctx, body, "")` |
+| Rust | `k.create_agent(&body, None).await` |
+| Java | `k.agents().create(body, null)` |
+| .NET | `k.Agents.CreateAsync(body)` |
+
 ## `agents.get`
 
 `GET /agents/{agent_id}`
@@ -43,6 +65,28 @@ One agent's metadata.
 | Rust | `k.get_agent(id).await` |
 | Java | `k.agents().get(id)` |
 | .NET | `k.Agents.GetAsync(id)` |
+
+## `agents.update`
+
+`PUT /agents/{agent_id}`
+
+Change an agent's draft configuration. A live release is unchanged until the next publish.
+
+- Stability: stable within v0 (see [stability](../stability.md))
+- Auth: API key
+- Parameters: `agent_id` (path, required), `Idempotency-Key` (header)
+- Request body: object: `name`, `description`, `system_prompt`, `model_name`, `specialty`, `task`, `tags`, `avatar_url`, `harness_profile`, `department`, `api_config`, `channels`, ...
+- Response 200: object: `id`, `name`, `project_id`, `organization_id`, `is_active`
+- Errors: `Error` envelope (see [errors](../concepts/errors.md))
+
+| Language | Call |
+|---|---|
+| TypeScript | `k.agents.update(id, body)` |
+| Python | `k.agents.update(id, body)` |
+| Go | `c.Agents.Update(ctx, id, body, "")` |
+| Rust | `k.update_agent(id, &body, None).await` |
+| Java | `k.agents().update(id, body, null)` |
+| .NET | `k.Agents.UpdateAsync(id, body)` |
 
 ## `agents.versions`
 
@@ -169,3 +213,25 @@ The SDK's centrepiece: run an agent. The response carries the run id, the stop r
 | Rust | `k.run_agent(id, &RunRequest::new(task), None).await` |
 | Java | `k.agents().run(id, Kavach.task(task), null)` |
 | .NET | `k.Agents.RunAsync(id, new RunRequest(task))` |
+
+## `agents.publish`
+
+`POST /agents/{agent_id}/release-pipelines`
+
+Start the release pipeline (check, quality, safety, package, approval, go live): the only path by which an agent becomes runnable. A member's publish is a request an org admin accepts. With no composition_version_id the agent's latest composition version is published.
+
+- Stability: stable within v0 (see [stability](../stability.md))
+- Auth: API key
+- Parameters: `agent_id` (path, required), `Idempotency-Key` (header)
+- Request body: object: `composition_version_id`, `governance_policy_id`, `redteam_suite_id`, `idempotency_key`
+- Response 200: object: `pipeline`, `idempotent_replay`
+- Errors: `Error` envelope (see [errors](../concepts/errors.md))
+
+| Language | Call |
+|---|---|
+| TypeScript | `k.agents.publishAndWait(id) // latest composition; or { composition_version_id }` |
+| Python | `k.agents.publish_and_wait(id)  # latest composition; or composition_version_id=...` |
+| Go | `c.Agents.PublishAndWait(ctx, id, body, interval, timeout) // or .Publish` |
+| Rust | `k.publish_agent_and_wait(id, &body, interval, None).await // or publish_agent` |
+| Java | `k.agents().publishAndWait(id, body, interval, timeout) // or publish` |
+| .NET | `k.Agents.PublishAndWaitAsync(id, body) // or PublishAsync` |

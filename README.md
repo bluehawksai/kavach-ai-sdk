@@ -51,7 +51,7 @@ spec, one behaviour contract and one conformance suite.
 
 ```
 spec/gen-models.mjs   -> each SDK's typed models (models.ts, models.py, models.go, models.rs, Models.java, Models.cs)
-spec/openapi.json      the public API (OpenAPI 3.1, 91 operations), for code generators and docs
+spec/openapi.json      the public API (OpenAPI 3.1, 104 operations), for code generators and docs
 spec/check-coverage.mjs  fails if an SDK misses an operation
 conformance/           mock server + SCENARIOS.md + run.sh (all six SDKs)
 ```

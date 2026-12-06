@@ -125,6 +125,15 @@ Agent = TypedDict("Agent", {
     "capture_trajectories": Optional[bool],
 }, total=False)
 
+# AgentSaved (see openapi.json)
+AgentSaved = TypedDict("AgentSaved", {
+    "id": str,
+    "name": Optional[str],
+    "project_id": Optional[str],
+    "organization_id": Optional[str],
+    "is_active": Optional[bool],
+}, total=False)
+
 # a `agent_versions` row (to_jsonb); columns from the migrations
 AgentVersion = TypedDict("AgentVersion", {
     "id": str,
@@ -1494,6 +1503,86 @@ TrainingJob = TypedDict("TrainingJob", {
     "corpus_screen": Optional[Any],
 }, total=False)
 
+# ReleasePipeline (see openapi.json)
+ReleasePipeline = TypedDict("ReleasePipeline", {
+    "id": str,
+    "status": str,
+    "current_stage": Optional[str],
+    "subject_kind": Optional[str],
+    "subject_id": Optional[str],
+    "subject_name": Optional[str],
+    "failure_stage": Optional[str],
+    "failure_reason": Optional[str],
+    "stages": Optional[List[Dict[str, Any]]],
+}, total=False)
+
+# PublishStarted (see openapi.json)
+PublishStarted = TypedDict("PublishStarted", {
+    "pipeline": Optional[ReleasePipeline],
+    "idempotent_replay": Optional[bool],
+}, total=False)
+
+# ActionCheck (see openapi.json)
+ActionCheck = TypedDict("ActionCheck", {
+    "action_id": str,
+    "run_id": str,
+    "trace_id": str,
+    "decision": str,
+    "rule_id": Optional[str],
+    "reason": Optional[str],
+    "approval_id": Optional[str],
+    "arguments_digest": str,
+}, total=False)
+
+# ActionResult (see openapi.json)
+ActionResult = TypedDict("ActionResult", {
+    "action_id": str,
+    "run_id": Optional[str],
+    "status": str,
+}, total=False)
+
+# AgentLayer (see openapi.json)
+AgentLayer = TypedDict("AgentLayer", {
+    "id": str,
+    "layer_kind": str,
+    "layer_key": str,
+    "ordinal": Optional[int],
+    "organization_id": Optional[str],
+    "department_id": Optional[str],
+    "user_id": Optional[str],
+    "display_name": Optional[str],
+    "description": Optional[str],
+    "is_active": Optional[bool],
+    "is_factory": Optional[bool],
+}, total=False)
+
+# AgentLayerVersion (see openapi.json)
+AgentLayerVersion = TypedDict("AgentLayerVersion", {
+    "id": str,
+    "layer_id": str,
+    "semver": str,
+    "content_digest": Optional[str],
+    "status": str,
+    "prompt_tokens": Optional[int],
+    "contributes": Optional[Dict[str, Any]],
+}, total=False)
+
+# AgentComposition (see openapi.json)
+AgentComposition = TypedDict("AgentComposition", {
+    "id": str,
+    "composition_key": str,
+    "version_number": int,
+    "composition_digest": Optional[str],
+    "stable_prefix_digest": Optional[str],
+    "resolver_version": Optional[str],
+    "status": str,
+    "project_id": Optional[str],
+    "pinned_layers": Optional[Any],
+    "effective_agent": Optional[Any],
+    "provenance": Optional[Any],
+    "reused": Optional[bool],
+}, total=False)
+
 CapabilityList = TypedDict("CapabilityList", {"items": List[Capability], "returned": int, "limit": Optional[int], "total": int, "truncated": bool, "ordering": str, "continuation": str, "next_cursor": Optional[str]}, total=False)
 AgentList = TypedDict("AgentList", {"items": List[Agent], "returned": int, "limit": Optional[int], "total": int, "truncated": bool, "ordering": str, "continuation": str, "next_cursor": Optional[str]}, total=False)
 AgentVersionList = TypedDict("AgentVersionList", {"items": List[AgentVersion], "returned": int, "limit": Optional[int], "total": int, "truncated": bool, "ordering": str, "continuation": str, "next_cursor": Optional[str]}, total=False)
@@ -1518,5 +1607,8 @@ CreativeExecutionSummaryList = TypedDict("CreativeExecutionSummaryList", {"items
 ModelConfigList = TypedDict("ModelConfigList", {"items": List[ModelConfig], "returned": int, "limit": Optional[int], "total": int, "truncated": bool, "ordering": str, "continuation": str, "next_cursor": Optional[str]}, total=False)
 AdapterEvaluationList = TypedDict("AdapterEvaluationList", {"items": List[AdapterEvaluation], "returned": int, "limit": Optional[int], "total": int, "truncated": bool, "ordering": str, "continuation": str, "next_cursor": Optional[str]}, total=False)
 TrainingJobList = TypedDict("TrainingJobList", {"items": List[TrainingJob], "returned": int, "limit": Optional[int], "total": int, "truncated": bool, "ordering": str, "continuation": str, "next_cursor": Optional[str]}, total=False)
+AgentLayerList = TypedDict("AgentLayerList", {"items": List[AgentLayer], "returned": int, "limit": Optional[int], "total": int, "truncated": bool, "ordering": str, "continuation": str, "next_cursor": Optional[str]}, total=False)
+AgentLayerVersionList = TypedDict("AgentLayerVersionList", {"items": List[AgentLayerVersion], "returned": int, "limit": Optional[int], "total": int, "truncated": bool, "ordering": str, "continuation": str, "next_cursor": Optional[str]}, total=False)
+AgentCompositionList = TypedDict("AgentCompositionList", {"items": List[AgentComposition], "returned": int, "limit": Optional[int], "total": int, "truncated": bool, "ordering": str, "continuation": str, "next_cursor": Optional[str]}, total=False)
 
-__all__ = ["Health", "HealthLive", "HealthCheck", "HealthReady", "CapabilityCatalogCounts", "CapabilityCatalog", "Capability", "Agent", "AgentVersion", "AgentStats", "AgentMemory", "RuntimeTool", "RunResult", "RunSummary", "Run", "CancelResult", "RunTrace", "BrainContextFact", "BrainContext", "RunEvent", "ArtifactSummary", "Artifact", "ArtifactContent", "Project", "Approval", "ApprovalDetail", "ApprovalStatus", "Policy", "ApprovalRule", "Consent", "ComplianceReport", "OrgMemoryEntry", "MyAgentMemory", "MemoryActionResult", "McpServer", "McpServerList", "A2uiCatalogComponent", "A2uiCatalogAction", "A2uiCatalogFunction", "A2uiCatalog", "Webhook", "WebhookCreated", "DomainEvent", "Workflow", "WorkflowList", "WorkflowCreated", "WorkflowDefinitionCanary", "WorkflowDefinition", "WorkflowUpdated", "WorkflowRunStarted", "WorkflowRunSummary", "WorkflowRunList", "WorkflowRunHumanTask", "WorkflowRun", "WorkflowRunCancelResult", "Department", "BrainContextEntry", "BrainContextResolutionScope", "BrainContextResolutionWithheldScope", "BrainContextResolutionContradiction", "BrainContextResolutionOmitted", "BrainContextResolutionMetadata", "BrainContextResolution", "ApiKeySummary", "WebhookSecret", "WebhookDelivery", "ServiceGrant", "CreativeNodeCategory", "CreativeNodeParams", "CreativeNode", "CreativeNodeCatalog", "CreativeGraphCompiled", "CreativeGraphImported", "CreativeGraphSummary", "CreativeGraph", "CreativeExecutionSubmitted", "CreativeExecutionSummary", "CreativeExecutionEvent", "CreativeExecutionAsset", "CreativeExecution", "CreativeExecutionCancelResult", "AdapterPromotionReport", "AdapterPromotion", "CanaryRollback", "WorkflowValidationKind", "WorkflowValidationProblem", "WorkflowValidation", "WorkflowVersionPublished", "WorkflowVersionSummary", "WorkflowActivation", "WorkflowVersionList", "WorkflowVersion", "WorkflowVersionActivated", "McpTool", "McpToolDiscovery", "McpToolCallResultCitation", "McpToolCallResultDocumentPageImage", "McpToolCallResult", "ModelConfig", "AdapterSummaryLatestEval", "AdapterSummaryLatestRedteam", "AdapterSummary", "AdapterList", "Adapter", "AdapterEvaluation", "AdapterEvaluationStatus", "AdapterGate", "AdapterGates", "TrainingJob", "CapabilityList", "AgentList", "AgentVersionList", "JsonList", "AgentMemoryList", "RuntimeToolList", "RunSummaryList", "ArtifactSummaryList", "ProjectList", "ApprovalList", "PolicyList", "ApprovalRuleList", "OrgMemoryEntryList", "MyAgentMemoryList", "WebhookList", "DomainEventList", "ApiKeySummaryList", "WebhookDeliveryList", "ServiceGrantList", "CreativeGraphSummaryList", "CreativeExecutionSummaryList", "ModelConfigList", "AdapterEvaluationList", "TrainingJobList"]
+__all__ = ["Health", "HealthLive", "HealthCheck", "HealthReady", "CapabilityCatalogCounts", "CapabilityCatalog", "Capability", "Agent", "AgentSaved", "AgentVersion", "AgentStats", "AgentMemory", "RuntimeTool", "RunResult", "RunSummary", "Run", "CancelResult", "RunTrace", "BrainContextFact", "BrainContext", "RunEvent", "ArtifactSummary", "Artifact", "ArtifactContent", "Project", "Approval", "ApprovalDetail", "ApprovalStatus", "Policy", "ApprovalRule", "Consent", "ComplianceReport", "OrgMemoryEntry", "MyAgentMemory", "MemoryActionResult", "McpServer", "McpServerList", "A2uiCatalogComponent", "A2uiCatalogAction", "A2uiCatalogFunction", "A2uiCatalog", "Webhook", "WebhookCreated", "DomainEvent", "Workflow", "WorkflowList", "WorkflowCreated", "WorkflowDefinitionCanary", "WorkflowDefinition", "WorkflowUpdated", "WorkflowRunStarted", "WorkflowRunSummary", "WorkflowRunList", "WorkflowRunHumanTask", "WorkflowRun", "WorkflowRunCancelResult", "Department", "BrainContextEntry", "BrainContextResolutionScope", "BrainContextResolutionWithheldScope", "BrainContextResolutionContradiction", "BrainContextResolutionOmitted", "BrainContextResolutionMetadata", "BrainContextResolution", "ApiKeySummary", "WebhookSecret", "WebhookDelivery", "ServiceGrant", "CreativeNodeCategory", "CreativeNodeParams", "CreativeNode", "CreativeNodeCatalog", "CreativeGraphCompiled", "CreativeGraphImported", "CreativeGraphSummary", "CreativeGraph", "CreativeExecutionSubmitted", "CreativeExecutionSummary", "CreativeExecutionEvent", "CreativeExecutionAsset", "CreativeExecution", "CreativeExecutionCancelResult", "AdapterPromotionReport", "AdapterPromotion", "CanaryRollback", "WorkflowValidationKind", "WorkflowValidationProblem", "WorkflowValidation", "WorkflowVersionPublished", "WorkflowVersionSummary", "WorkflowActivation", "WorkflowVersionList", "WorkflowVersion", "WorkflowVersionActivated", "McpTool", "McpToolDiscovery", "McpToolCallResultCitation", "McpToolCallResultDocumentPageImage", "McpToolCallResult", "ModelConfig", "AdapterSummaryLatestEval", "AdapterSummaryLatestRedteam", "AdapterSummary", "AdapterList", "Adapter", "AdapterEvaluation", "AdapterEvaluationStatus", "AdapterGate", "AdapterGates", "TrainingJob", "ReleasePipeline", "PublishStarted", "ActionCheck", "ActionResult", "AgentLayer", "AgentLayerVersion", "AgentComposition", "CapabilityList", "AgentList", "AgentVersionList", "JsonList", "AgentMemoryList", "RuntimeToolList", "RunSummaryList", "ArtifactSummaryList", "ProjectList", "ApprovalList", "PolicyList", "ApprovalRuleList", "OrgMemoryEntryList", "MyAgentMemoryList", "WebhookList", "DomainEventList", "ApiKeySummaryList", "WebhookDeliveryList", "ServiceGrantList", "CreativeGraphSummaryList", "CreativeExecutionSummaryList", "ModelConfigList", "AdapterEvaluationList", "TrainingJobList", "AgentLayerList", "AgentLayerVersionList", "AgentCompositionList"]

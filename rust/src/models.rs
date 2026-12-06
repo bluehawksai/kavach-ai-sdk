@@ -166,6 +166,20 @@ pub struct Agent {
     pub extra: Map<String, Value>,
 }
 
+/// AgentSaved (see openapi.json)
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct AgentSaved {
+    pub id: Option<String>,
+    pub name: Option<String>,
+    pub project_id: Option<String>,
+    pub organization_id: Option<String>,
+    pub is_active: Option<bool>,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
 /// a `agent_versions` row (to_jsonb); columns from the migrations
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
@@ -1987,6 +2001,121 @@ pub struct TrainingJob {
     pub started_at: Option<String>,
     pub finished_at: Option<String>,
     pub corpus_screen: Value,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// ReleasePipeline (see openapi.json)
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct ReleasePipeline {
+    pub id: Option<String>,
+    pub status: Option<String>,
+    pub current_stage: Option<String>,
+    pub subject_kind: Option<String>,
+    pub subject_id: Option<String>,
+    pub subject_name: Option<String>,
+    pub failure_stage: Option<String>,
+    pub failure_reason: Option<String>,
+    pub stages: Option<Vec<Value>>,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// PublishStarted (see openapi.json)
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct PublishStarted {
+    pub pipeline: Option<ReleasePipeline>,
+    pub idempotent_replay: Option<bool>,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// ActionCheck (see openapi.json)
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct ActionCheck {
+    pub action_id: Option<String>,
+    pub run_id: Option<String>,
+    pub trace_id: Option<String>,
+    pub decision: Option<String>,
+    pub rule_id: Option<String>,
+    pub reason: Option<String>,
+    pub approval_id: Option<String>,
+    pub arguments_digest: Option<String>,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// ActionResult (see openapi.json)
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct ActionResult {
+    pub action_id: Option<String>,
+    pub run_id: Option<String>,
+    pub status: Option<String>,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// AgentLayer (see openapi.json)
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct AgentLayer {
+    pub id: Option<String>,
+    pub layer_kind: Option<String>,
+    pub layer_key: Option<String>,
+    pub ordinal: Option<i64>,
+    pub organization_id: Option<String>,
+    pub department_id: Option<String>,
+    pub user_id: Option<String>,
+    pub display_name: Option<String>,
+    pub description: Option<String>,
+    pub is_active: Option<bool>,
+    pub is_factory: Option<bool>,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// AgentLayerVersion (see openapi.json)
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct AgentLayerVersion {
+    pub id: Option<String>,
+    pub layer_id: Option<String>,
+    pub semver: Option<String>,
+    pub content_digest: Option<String>,
+    pub status: Option<String>,
+    pub prompt_tokens: Option<i64>,
+    pub contributes: Value,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// AgentComposition (see openapi.json)
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct AgentComposition {
+    pub id: Option<String>,
+    pub composition_key: Option<String>,
+    pub version_number: Option<i64>,
+    pub composition_digest: Option<String>,
+    pub stable_prefix_digest: Option<String>,
+    pub resolver_version: Option<String>,
+    pub status: Option<String>,
+    pub project_id: Option<String>,
+    pub pinned_layers: Value,
+    pub effective_agent: Value,
+    pub provenance: Value,
+    pub reused: Option<bool>,
     /// Fields the server sent that this model does not name.
     #[serde(flatten)]
     pub extra: Map<String, Value>,

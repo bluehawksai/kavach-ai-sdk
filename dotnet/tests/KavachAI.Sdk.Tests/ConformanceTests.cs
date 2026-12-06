@@ -296,5 +296,83 @@ public class ConformanceTests
         Assert.Equal("POST /api/v1/creative/executions/e1/cancel", $"{S(l[0], "method")} {S(l[0], "path")}");
 
         Assert.Equal(new byte[] { 0x89, 0x50, 0x4e, 0x47, 0, 1, 2, 0xff }, await k.Creative.AssetContentAsync("as1")); // 31
+
+        await Reset();                                                                           // 32
+        Assert.Equal("a2", (await k.Agents.CreateAsync(new JsonObject { ["name"] = "Bot", ["project_id"] = "p1" })).Id);
+        Assert.Equal("d", (await k.Agents.UpdateAsync("a2", new JsonObject { ["description"] = "d" })).Extra!["description"].GetString());
+        l = await Log();
+        Assert.True(Same("""{"name":"Bot","project_id":"p1"}""", l[0]!["body"]));
+        Assert.Equal("PUT /api/v1/agents/a2", $"{S(l[1], "method")} {S(l[1], "path")}");
+        Assert.NotEqual("", Hdr(l[0], "idempotency-key"));
+        Assert.NotEqual("", Hdr(l[1], "idempotency-key"));
+
+        await Reset();                                                                           // 33
+        var cv = new JsonObject { ["composition_version_id"] = "cv1" };
+        Assert.Equal("pl1", (await k.Agents.PublishAsync("a2", cv)).Pipeline!.Id);
+        Assert.True(Same("""{"composition_version_id":"cv1"}""", (await Log())[0]!["body"]));
+        Assert.Equal("running", (await k.ReleasePipelines.GetAsync("pl1")).Status);
+        await Reset();
+        Assert.Equal("succeeded", (await k.Agents.PublishAndWaitAsync("a2", cv, TimeSpan.FromMilliseconds(1))).Status);
+        await Reset();
+        Assert.Equal("succeeded", (await k.Agents.PublishAndWaitAsync("a2", null, TimeSpan.FromMilliseconds(1))).Status);
+        Assert.True(Same("{}", (await Log())[0]!["body"]));
+        Assert.Equal("pl2", (await Assert.ThrowsAsync<ApprovalRequiredException>(() => k.Agents.PublishAndWaitAsync("gated", cv, TimeSpan.FromMilliseconds(1)))).ApprovalId);
+
+        await Reset();                                                                           // 34
+        var chk = new JsonObject { ["tool"] = "send_email", ["effect"] = "external", ["arguments"] = new JsonObject { ["to"] = "x" }, ["project_id"] = "p1" };
+        var ac = await k.Governance.CheckActionAsync(chk);
+        Assert.Equal(("allow", "ga1"), (ac.Decision, ac.ActionId));
+        Assert.Equal("completed", (await k.Governance.ReportResultAsync("ga1", "success", TimeSpan.FromMilliseconds(12))).Status);
+        l = await Log();
+        Assert.True(Same(chk.ToJsonString(), l[0]!["body"]));
+        Assert.True(Same("""{"status":"success","duration_ms":12}""", l[1]!["body"]));
+        Assert.Equal("/api/v1/governance/actions/ga1/result", S(l[1], "path"));
+        await Reset();
+        var ran = 0;
+        Assert.Equal("ok", await k.Governance.GuardAsync(new JsonObject { ["tool"] = "wire", ["effect"] = "external" }, () => { ran++; return Task.FromResult("ok"); }, TimeSpan.FromMilliseconds(1)));
+        Assert.Equal(1, ran);
+        Assert.Contains(await Log(), r => S(r, "path") == "/api/v1/governance/actions/ga2/result" && r!["body"]!["status"]!.GetValue<string>() == "success");
+        var pd = await Assert.ThrowsAsync<PermissionDeniedException>(() => k.Governance.GuardAsync(new JsonObject { ["tool"] = "rm", ["effect"] = "external" }, () => { ran++; return Task.FromResult("x"); }));
+        Assert.Equal(("policy_denied", 1), (pd.Code, ran));
+
+        await Reset();                                                                           // 35
+        var h = k.Agent("a3");
+        Assert.Equal("echo:hi", (await h.InvokeAsync("hi")).Answer);
+        Assert.Equal(new[] { "echo:x", "echo:y" }, (await h.BatchAsync(new[] { "x", "y" })).Select(r => r.Answer));
+        var types = new List<string?>();
+        await foreach (var e in h.StreamAsync("hi")) types.Add(e.Type);
+        Assert.Equal(new[] { "run.started", "run.completed" }, types);
+
+        await Reset();                                                                           // 36
+        Assert.Equal("enterprise-research", (await k.AgentLayers.ListAsync("archetype")).Items![0].LayerKey);
+        const string lb = """{"layer_kind":"organization","layer_key":"org:o1","display_name":"Org","project_id":"p1"}""";
+        Assert.Equal("L1", (await k.AgentLayers.CreateAsync(JsonNode.Parse(lb)!)).Id);
+        var lv = await k.AgentLayers.CreateVersionAsync("L1", JsonNode.Parse("""{"semver":"1.0.0","contributes":{}}""")!);
+        Assert.Equal(("1.0.0", "draft"), (lv.Semver, lv.Status));
+        Assert.Single((await k.AgentLayers.VersionsAsync("L1")).Items!);
+        const string cb = """{"composition_key":"agent-a2","project_id":"p1","layers":[{"layer_kind":"archetype","layer_key":"enterprise-research"}]}""";
+        Assert.Equal("cv1", (await k.AgentCompositions.CreateAsync(JsonNode.Parse(cb)!)).Id);
+        var cl = await k.AgentCompositions.ListAsync("p1");
+        Assert.Equal((1, "agent-a2"), (cl.Items!.Count, cl.Items[0].CompositionKey));
+        Assert.Equal("cv1", (await k.AgentCompositions.GetAsync("cv1")).Id);
+        var l36 = await Log();
+        Assert.Contains("layer_kind=archetype", S(l36[0], "query"));
+        Assert.True(Same(lb, l36[1]!["body"]));
+        Assert.True(Same(cb, l36[4]!["body"]));
+
+        await Reset();                                                                           // 37
+        Assert.Equal("cv1", (await k.Agents.ComposeAsync("a2", "enterprise-research", "Be brief.", "m1")).Id);
+        var first = await Log();
+        const string comp = """{"composition_key":"agent-a2","project_id":"p1","layers":[{"layer_kind":"archetype","layer_key":"enterprise-research","semver":"1.2.0"},{"layer_kind":"organization","layer_key":"org:o1","semver":"1.0.0"}]}""";
+        JsonNode? Find(IEnumerable<JsonNode?> log, string m, string p) => log.FirstOrDefault(r => S(r, "method") == m && S(r, "path") == p)?["body"];
+        Assert.True(Same("""{"model_name":"m1"}""", Find(first, "PUT", "/api/v1/agents/a2")));
+        Assert.Equal("org:o1", S(Find(first, "POST", "/api/v1/agent-layers"), "layer_key"));
+        Assert.True(Same("""{"semver":"1.0.0","contributes":{"prompt_sections":[{"name":"identity","content":"You are Bot."},{"name":"instructions","content":"Be brief."}],"tools":{"deny":["web_search","read_document"]}}}""",
+            Find(first, "POST", "/api/v1/agent-layers/L1/versions")));
+        Assert.True(Same(comp, Find(first, "POST", "/api/v1/agent-compositions")));
+        await k.Agents.ComposeAsync("a2", "enterprise-research", "Be brief.");
+        var second = (await Log()).Skip(first.Count).ToList();
+        Assert.DoesNotContain(second, r => S(r, "method") == "PUT" || (S(r, "method") == "POST" && S(r, "path")!.StartsWith("/api/v1/agent-layers")));
+        Assert.True(Same(comp, Find(second, "POST", "/api/v1/agent-compositions")));
     }
 }

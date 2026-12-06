@@ -172,6 +172,15 @@ public final class Models {
         @JsonProperty("capture_trajectories") public Boolean captureTrajectories;
     }
 
+    /** AgentSaved (see openapi.json) */
+    public static class AgentSaved extends Model {
+        @JsonProperty("id") public String id;
+        @JsonProperty("name") public String name;
+        @JsonProperty("project_id") public String projectId;
+        @JsonProperty("organization_id") public String organizationId;
+        @JsonProperty("is_active") public Boolean isActive;
+    }
+
     /** a `agent_versions` row (to_jsonb); columns from the migrations */
     public static class AgentVersion extends Model {
         @JsonProperty("id") public String id;
@@ -1539,5 +1548,85 @@ public final class Models {
         @JsonProperty("started_at") public String startedAt;
         @JsonProperty("finished_at") public String finishedAt;
         @JsonProperty("corpus_screen") public JsonNode corpusScreen;
+    }
+
+    /** ReleasePipeline (see openapi.json) */
+    public static class ReleasePipeline extends Model {
+        @JsonProperty("id") public String id;
+        @JsonProperty("status") public String status;
+        @JsonProperty("current_stage") public String currentStage;
+        @JsonProperty("subject_kind") public String subjectKind;
+        @JsonProperty("subject_id") public String subjectId;
+        @JsonProperty("subject_name") public String subjectName;
+        @JsonProperty("failure_stage") public String failureStage;
+        @JsonProperty("failure_reason") public String failureReason;
+        @JsonProperty("stages") public List<JsonNode> stages;
+    }
+
+    /** PublishStarted (see openapi.json) */
+    public static class PublishStarted extends Model {
+        @JsonProperty("pipeline") public ReleasePipeline pipeline;
+        @JsonProperty("idempotent_replay") public Boolean idempotentReplay;
+    }
+
+    /** ActionCheck (see openapi.json) */
+    public static class ActionCheck extends Model {
+        @JsonProperty("action_id") public String actionId;
+        @JsonProperty("run_id") public String runId;
+        @JsonProperty("trace_id") public String traceId;
+        @JsonProperty("decision") public String decision;
+        @JsonProperty("rule_id") public String ruleId;
+        @JsonProperty("reason") public String reason;
+        @JsonProperty("approval_id") public String approvalId;
+        @JsonProperty("arguments_digest") public String argumentsDigest;
+    }
+
+    /** ActionResult (see openapi.json) */
+    public static class ActionResult extends Model {
+        @JsonProperty("action_id") public String actionId;
+        @JsonProperty("run_id") public String runId;
+        @JsonProperty("status") public String status;
+    }
+
+    /** AgentLayer (see openapi.json) */
+    public static class AgentLayer extends Model {
+        @JsonProperty("id") public String id;
+        @JsonProperty("layer_kind") public String layerKind;
+        @JsonProperty("layer_key") public String layerKey;
+        @JsonProperty("ordinal") public Long ordinal;
+        @JsonProperty("organization_id") public String organizationId;
+        @JsonProperty("department_id") public String departmentId;
+        @JsonProperty("user_id") public String userId;
+        @JsonProperty("display_name") public String displayName;
+        @JsonProperty("description") public String description;
+        @JsonProperty("is_active") public Boolean isActive;
+        @JsonProperty("is_factory") public Boolean isFactory;
+    }
+
+    /** AgentLayerVersion (see openapi.json) */
+    public static class AgentLayerVersion extends Model {
+        @JsonProperty("id") public String id;
+        @JsonProperty("layer_id") public String layerId;
+        @JsonProperty("semver") public String semver;
+        @JsonProperty("content_digest") public String contentDigest;
+        @JsonProperty("status") public String status;
+        @JsonProperty("prompt_tokens") public Long promptTokens;
+        @JsonProperty("contributes") public JsonNode contributes;
+    }
+
+    /** AgentComposition (see openapi.json) */
+    public static class AgentComposition extends Model {
+        @JsonProperty("id") public String id;
+        @JsonProperty("composition_key") public String compositionKey;
+        @JsonProperty("version_number") public Long versionNumber;
+        @JsonProperty("composition_digest") public String compositionDigest;
+        @JsonProperty("stable_prefix_digest") public String stablePrefixDigest;
+        @JsonProperty("resolver_version") public String resolverVersion;
+        @JsonProperty("status") public String status;
+        @JsonProperty("project_id") public String projectId;
+        @JsonProperty("pinned_layers") public JsonNode pinnedLayers;
+        @JsonProperty("effective_agent") public JsonNode effectiveAgent;
+        @JsonProperty("provenance") public JsonNode provenance;
+        @JsonProperty("reused") public Boolean reused;
     }
 }

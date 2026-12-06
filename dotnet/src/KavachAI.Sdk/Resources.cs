@@ -87,6 +87,73 @@ public sealed class AgentsResource(KavachClient c)
     /// </summary>
     public Task<RunResult> RunAsync(string agentId, RunRequest request, string? idempotencyKey = null, CancellationToken ct = default) =>
         c.PostAsync($"/agents/{KavachClient.E(agentId)}/run", request, idempotencyKey ?? Guid.NewGuid().ToString(), ct).As<RunResult>();
+    /// <summary>Create an agent (<c>name</c>, <c>project_id</c>, …). It runs only after a release is published.</summary>
+    public Task<AgentSaved> CreateAsync(object body, string? idempotencyKey = null, CancellationToken ct = default) =>
+        c.PostAsync("/agents", body, idempotencyKey ?? Guid.NewGuid().ToString(), ct).As<AgentSaved>();
+    /// <summary>Change the draft configuration; the live release is unchanged until the next publish.</summary>
+    public Task<AgentSaved> UpdateAsync(string id, object body, string? idempotencyKey = null, CancellationToken ct = default) =>
+        c.RequestAsync(HttpMethod.Put, $"/agents/{KavachClient.E(id)}", null, body, idempotencyKey ?? Guid.NewGuid().ToString(), ct).As<AgentSaved>();
+    /// <summary>Start the release pipeline (<c>composition_version_id</c>, …): the only way an agent becomes runnable.</summary>
+    public Task<PublishStarted> PublishAsync(string id, object? body = null, string? idempotencyKey = null, CancellationToken ct = default) =>
+        c.PostAsync($"/agents/{KavachClient.E(id)}/release-pipelines", body, idempotencyKey ?? Guid.NewGuid().ToString(), ct).As<PublishStarted>();
+    /// <summary>Publish, then poll until live (see <see cref="ReleasePipelinesResource.WaitAsync"/>).</summary>
+    public async Task<ReleasePipeline> PublishAndWaitAsync(string id, object? body = null, TimeSpan? interval = null, TimeSpan? timeout = null, CancellationToken ct = default)
+    {
+        var s = await PublishAsync(id, body, null, ct).ConfigureAwait(false);
+        return await c.ReleasePipelines.WaitAsync(s.Pipeline?.Id ?? "", interval, timeout, ct).ConfigureAwait(false);
+    }
+    /// <summary>
+    /// Build the agent's composition as the Studio's "Compose and evaluate" does: <paramref name="archetype"/> (a layer_key
+    /// from <c>AgentLayers.ListAsync("archetype")</c>) under the organisation layer <c>org:&lt;org id&gt;</c>, whose version carries
+    /// the agent's identity, <paramref name="instructions"/> and <paramref name="tools"/> (narrowing the archetype's; none means no tools,
+    /// as in the Studio). Keyed <c>agent-&lt;id&gt;</c>, so <see cref="PublishAsync"/> finds it. <paramref name="model"/>, when set, is recorded
+    /// as the agent's model_name. Org admin.
+    /// </summary>
+    public async Task<AgentComposition> ComposeAsync(string id, string archetype, string? instructions = null, string? model = null,
+        IEnumerable<string>? tools = null, CancellationToken ct = default)
+    {
+        var agent = await GetAsync(id, ct).ConfigureAwait(false);
+        if (model is not null) await UpdateAsync(id, new { model_name = model }, null, ct).ConfigureAwait(false);
+        // The archetype's latest published version: pinned exactly, and its tools are the most the agent may get.
+        var archs = await c.GetAsync("/agent-layers", ct, new Dictionary<string, object?> { ["layer_kind"] = "archetype" }).ConfigureAwait(false);
+        var arch = (archs["items"] as JsonArray ?? []).FirstOrDefault(l => KavachException.Str(l?["layer_key"]) == archetype);
+        JsonNode? archV = null;
+        if (arch is not null)
+            archV = ((await c.GetAsync($"/agent-layers/{KavachClient.E(KavachException.Str(arch["id"]) ?? "")}/versions", ct).ConfigureAwait(false))["items"] as JsonArray ?? [])
+                .FirstOrDefault(v => KavachException.Str(v?["status"]) == "published");
+        if (archV is null) throw new KavachException($"no published archetype {archetype}", null, "unknown_archetype", null);
+        var archTools = archV["contributes"]?["tools"]?["allow"] as JsonArray;
+        var key = $"org:{agent.OrganizationId}";
+        var layers = await c.GetAsync("/agent-layers", ct, new Dictionary<string, object?> { ["layer_kind"] = "organization", ["include_factory"] = "false" }).ConfigureAwait(false);
+        var layer = (layers["items"] as JsonArray ?? []).FirstOrDefault(l => KavachException.Str(l?["layer_key"]) == key)
+            ?? await c.PostAsync("/agent-layers", new JsonObject
+            {
+                ["layer_kind"] = "organization", ["layer_key"] = key, ["display_name"] = "Organisation overlay",
+                ["description"] = "Organisation-owned configuration layer; each agent composition pins one version", ["project_id"] = agent.ProjectId,
+            }, null, ct).ConfigureAwait(false);
+        var layerId = KavachException.Str(layer!["id"]) ?? "";
+        var sections = new JsonArray(new JsonObject { ["name"] = "identity", ["content"] = $"You are {agent.Name}." });
+        if (!string.IsNullOrWhiteSpace(instructions)) sections.Add(new JsonObject { ["name"] = "instructions", ["content"] = instructions.Trim() });
+        var want = new JsonObject { ["prompt_sections"] = sections };
+        // As the Studio: allow narrows the archetype's tools; no tools needs deny, since an empty allow narrows nothing.
+        var toolList = tools?.ToList();
+        if (toolList is { Count: > 0 }) want["tools"] = new JsonObject { ["allow"] = new JsonArray(toolList.Select(t => (JsonNode?)t).ToArray()) };
+        else if (archTools is { Count: > 0 }) want["tools"] = new JsonObject { ["deny"] = archTools.DeepClone() };
+        var versions = (await c.GetAsync($"/agent-layers/{KavachClient.E(layerId)}/versions", ct).ConfigureAwait(false))["items"] as JsonArray ?? [];
+        var semver = versions.Where(v => AgentLayersResource.SameContribution(v?["contributes"], want)).Select(v => KavachException.Str(v?["semver"])).FirstOrDefault();
+        if (semver is null)
+        {
+            semver = $"1.0.{versions.Count}";
+            await c.AgentLayers.CreateVersionAsync(layerId, new JsonObject { ["semver"] = semver, ["contributes"] = want.DeepClone() }, ct).ConfigureAwait(false);
+        }
+        return await c.AgentCompositions.CreateAsync(new JsonObject
+        {
+            ["composition_key"] = $"agent-{id}", ["project_id"] = agent.ProjectId,
+            ["layers"] = new JsonArray(
+                new JsonObject { ["layer_kind"] = "archetype", ["layer_key"] = archetype, ["semver"] = KavachException.Str(archV["semver"]) },
+                new JsonObject { ["layer_kind"] = "organization", ["layer_key"] = key, ["semver"] = semver }),
+        }, ct).ConfigureAwait(false);
+    }
 }
 
 public sealed class RunsResource(KavachClient c)
@@ -155,6 +222,45 @@ public sealed class GovernanceResource(KavachClient c)
                 throw new KavachException("timed out waiting for approval", null, "approval_wait_timeout", JsonSerializer.SerializeToNode(a));
             await Task.Delay(interval ?? TimeSpan.FromSeconds(5), ct).ConfigureAwait(false);
         }
+    }
+    /// <summary>
+    /// Ask the policy gate whether an EXTERNAL agent may make one tool call (<c>{tool, effect, arguments | arguments_digest,
+    /// project_id?, framework?, session_id?, …}</c>). <c>Decision</c> is allow | deny (<c>RuleId</c>) | approval_required
+    /// (<c>ApprovalId</c>: wait, then repeat the identical check).
+    /// </summary>
+    public Task<ActionCheck> CheckActionAsync(object body, CancellationToken ct = default) =>
+        c.PostAsync("/governance/actions/check", body, null, ct).As<ActionCheck>();
+    /// <summary>Report how an allowed action ended (<c>success</c> / <c>error</c>). Digests and counts only.</summary>
+    public Task<ActionResult> ReportResultAsync(string actionId, string status, TimeSpan? duration = null, CancellationToken ct = default)
+    {
+        var b = new JsonObject { ["status"] = status };
+        if (duration is { } d) b["duration_ms"] = (long)d.TotalMilliseconds;
+        return c.PostAsync($"/governance/actions/{KavachClient.E(actionId)}/result", b, null, ct).As<ActionResult>();
+    }
+    /// <summary>Check, wait for an approval when needed, run <paramref name="fn"/>, report the result. A denial throws
+    /// <see cref="PermissionDeniedException"/> (code <c>policy_denied</c>) and <paramref name="fn"/> never runs.</summary>
+    public async Task<T> GuardAsync<T>(JsonObject check, Func<Task<T>> fn, TimeSpan? interval = null, TimeSpan? timeout = null, CancellationToken ct = default)
+    {
+        var r = await CheckActionAsync(check, ct).ConfigureAwait(false);
+        if (r.Decision == "approval_required")
+        {
+            var a = await WaitForApprovalAsync(r.ApprovalId ?? "", interval, timeout, ct).ConfigureAwait(false);
+            if (a.Status != "approved")
+                throw new PermissionDeniedException($"approval {a.Status}", 403, "approval_denied", JsonSerializer.SerializeToNode(a), null);
+            r = await CheckActionAsync(check, ct).ConfigureAwait(false);
+        }
+        if (r.Decision != "allow")
+            throw new PermissionDeniedException(r.Reason ?? "blocked by policy", 403, "policy_denied", JsonSerializer.SerializeToNode(r), null);
+        var t0 = DateTime.UtcNow;
+        T result;
+        try { result = await fn().ConfigureAwait(false); }
+        catch
+        {
+            try { await ReportResultAsync(r.ActionId ?? "", "error", DateTime.UtcNow - t0, ct).ConfigureAwait(false); } catch (KavachException) { }
+            throw;
+        }
+        await ReportResultAsync(r.ActionId ?? "", "success", DateTime.UtcNow - t0, ct).ConfigureAwait(false);
+        return result;
     }
     public Task<ListEnvelope<Policy>> ListPoliciesAsync(int? limit = null, string? cursor = null, CancellationToken ct = default) => c.GetAsync("/governance/policies", ct, KavachClient.Cursor(limit, cursor)).As<ListEnvelope<Policy>>();
     public Task<ListEnvelope<ApprovalRule>> ListApprovalRulesAsync(int? limit = null, string? cursor = null, CancellationToken ct = default) => c.GetAsync("/governance/approval-rules", ct, KavachClient.Cursor(limit, cursor)).As<ListEnvelope<ApprovalRule>>();

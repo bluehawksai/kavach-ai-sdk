@@ -20,7 +20,7 @@ import (
 	"time"
 )
 
-const Version = "0.2.0"
+const Version = "0.3.0"
 const DefaultBaseURL = "https://api.bluehawks.ai/api/v1"
 
 // M is a JSON object.
@@ -38,29 +38,32 @@ type Client struct {
 	logger         func(RequestLog)
 	connectTimeout time.Duration
 
-	Health        *HealthService
-	Capabilities  *CapabilitiesService
-	Agents        *AgentsService
-	Runs          *RunsService
-	Artifacts     *ArtifactsService
-	Projects      *ProjectsService
-	Governance    *GovernanceService
-	OrgMemory     *OrgMemoryService
-	Me            *MeService
-	MCPServers    *MCPServersService
-	A2UI          *A2UIService
-	Webhooks      *WebhooksService
-	Events        *EventsService
-	Workflows     *WorkflowsService
-	WorkflowRuns  *WorkflowRunsService
-	Departments   *DepartmentsService
-	Brain         *BrainService
-	APIKeys       *APIKeysService
-	ServiceGrants *ServiceGrantsService
-	MCP           *MCPService
-	Models        *ModelsService
-	ModelFactory  *ModelFactoryService
-	Creative      *CreativeService
+	Health            *HealthService
+	Capabilities      *CapabilitiesService
+	Agents            *AgentsService
+	ReleasePipelines  *ReleasePipelinesService
+	AgentLayers       *AgentLayersService
+	AgentCompositions *AgentCompositionsService
+	Runs              *RunsService
+	Artifacts         *ArtifactsService
+	Projects          *ProjectsService
+	Governance        *GovernanceService
+	OrgMemory         *OrgMemoryService
+	Me                *MeService
+	MCPServers        *MCPServersService
+	A2UI              *A2UIService
+	Webhooks          *WebhooksService
+	Events            *EventsService
+	Workflows         *WorkflowsService
+	WorkflowRuns      *WorkflowRunsService
+	Departments       *DepartmentsService
+	Brain             *BrainService
+	APIKeys           *APIKeysService
+	ServiceGrants     *ServiceGrantsService
+	MCP               *MCPService
+	Models            *ModelsService
+	ModelFactory      *ModelFactoryService
+	Creative          *CreativeService
 }
 
 type Option func(*Client)
@@ -116,6 +119,9 @@ func New(opts ...Option) (*Client, error) {
 	c.Health = &HealthService{c}
 	c.Capabilities = &CapabilitiesService{c}
 	c.Agents = &AgentsService{c}
+	c.ReleasePipelines = &ReleasePipelinesService{c}
+	c.AgentLayers = &AgentLayersService{c}
+	c.AgentCompositions = &AgentCompositionsService{c}
 	c.Runs = &RunsService{c}
 	c.Artifacts = &ArtifactsService{c}
 	c.Projects = &ProjectsService{c}

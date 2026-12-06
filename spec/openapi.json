@@ -1557,6 +1557,158 @@
             }
           }
         }
+      },
+      "post": {
+        "operationId": "agents.create",
+        "summary": "Create an agent in a project. It is not runnable until a release is published (agents.publish).",
+        "tags": [
+          "agents"
+        ],
+        "x-kavach-stability": "PUBLIC_STABLE",
+        "x-kavach-permissions": [],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id"
+                  ],
+                  "additionalProperties": true,
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "project_id": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "organization_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "is_active": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "project_id"
+                ],
+                "additionalProperties": true,
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "system_prompt": {
+                    "type": "string"
+                  },
+                  "model_name": {
+                    "type": "string"
+                  },
+                  "specialty": {
+                    "type": "string"
+                  },
+                  "task": {
+                    "type": "string"
+                  },
+                  "tags": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "avatar_url": {
+                    "type": "string"
+                  },
+                  "harness_profile": {
+                    "type": "string"
+                  },
+                  "department": {
+                    "type": "string"
+                  },
+                  "api_config": {
+                    "type": "object"
+                  },
+                  "channels": {
+                    "type": "array",
+                    "items": {}
+                  },
+                  "mcp_servers": {
+                    "type": "array",
+                    "items": {}
+                  },
+                  "capabilities": {
+                    "type": "array",
+                    "items": {}
+                  },
+                  "skills": {
+                    "type": "array",
+                    "items": {}
+                  },
+                  "project_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/agents/{agent_id}": {
@@ -1979,6 +2131,162 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "agents.update",
+        "summary": "Change an agent's draft configuration. A live release is unchanged until the next publish.",
+        "tags": [
+          "agents"
+        ],
+        "x-kavach-stability": "PUBLIC_STABLE",
+        "x-kavach-permissions": [],
+        "parameters": [
+          {
+            "name": "agent_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id"
+                  ],
+                  "additionalProperties": true,
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "project_id": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "organization_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "is_active": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [],
+                "additionalProperties": true,
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "system_prompt": {
+                    "type": "string"
+                  },
+                  "model_name": {
+                    "type": "string"
+                  },
+                  "specialty": {
+                    "type": "string"
+                  },
+                  "task": {
+                    "type": "string"
+                  },
+                  "tags": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "avatar_url": {
+                    "type": "string"
+                  },
+                  "harness_profile": {
+                    "type": "string"
+                  },
+                  "department": {
+                    "type": "string"
+                  },
+                  "api_config": {
+                    "type": "object"
+                  },
+                  "channels": {
+                    "type": "array",
+                    "items": {}
+                  },
+                  "mcp_servers": {
+                    "type": "array",
+                    "items": {}
+                  },
+                  "capabilities": {
+                    "type": "array",
+                    "items": {}
+                  },
+                  "skills": {
+                    "type": "array",
+                    "items": {}
+                  },
+                  "is_active": {
+                    "type": "boolean"
+                  }
                 }
               }
             }
@@ -20209,6 +20517,1530 @@
                     }
                   },
                   "additionalProperties": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/agents/{agent_id}/release-pipelines": {
+      "post": {
+        "operationId": "agents.publish",
+        "summary": "Start the release pipeline (check, quality, safety, package, approval, go live): the only path by which an agent becomes runnable. A member's publish is a request an org admin accepts. With no composition_version_id the agent's latest composition version is published.",
+        "tags": [
+          "agents"
+        ],
+        "x-kavach-stability": "PUBLIC_STABLE",
+        "x-kavach-permissions": [],
+        "parameters": [
+          {
+            "name": "agent_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "properties": {
+                    "pipeline": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "status"
+                      ],
+                      "additionalProperties": true,
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "status": {
+                          "type": "string",
+                          "description": "requested | running | awaiting_approval | succeeded | failed | cancelled"
+                        },
+                        "current_stage": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "subject_kind": {
+                          "type": "string"
+                        },
+                        "subject_id": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "subject_name": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "failure_stage": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "failure_reason": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "stages": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      }
+                    },
+                    "idempotent_replay": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [],
+                "additionalProperties": false,
+                "properties": {
+                  "composition_version_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "optional: when omitted, the agent's latest composition version (composition_key 'agent-<id>', highest version_number, not rejected/retired/deprecated/superseded); 422 no_composition when there is none"
+                  },
+                  "governance_policy_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "redteam_suite_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "idempotency_key": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/release-pipelines/{pipeline_id}": {
+      "get": {
+        "operationId": "release_pipelines.get",
+        "summary": "A publish's state and stages; poll it until succeeded, failed or awaiting_approval.",
+        "tags": [
+          "release_pipelines"
+        ],
+        "x-kavach-stability": "PUBLIC_STABLE",
+        "x-kavach-permissions": [],
+        "parameters": [
+          {
+            "name": "pipeline_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "status"
+                  ],
+                  "additionalProperties": true,
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "status": {
+                      "type": "string",
+                      "description": "requested | running | awaiting_approval | succeeded | failed | cancelled"
+                    },
+                    "current_stage": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "subject_kind": {
+                      "type": "string"
+                    },
+                    "subject_id": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "subject_name": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "failure_stage": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "failure_reason": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "stages": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": true
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/governance/actions/check": {
+      "post": {
+        "operationId": "governance.actions.check",
+        "summary": "Ask the canonical policy gate whether an external agent (LangGraph, CrewAI, ...) may make one tool call: allow, deny (rule_id) or approval_required (approval_id; wait, then repeat the identical check). Each check is a run with a trace and an audit row.",
+        "tags": [
+          "governance"
+        ],
+        "x-kavach-stability": "PUBLIC_STABLE",
+        "x-kavach-permissions": [],
+        "parameters": [],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "action_id",
+                    "run_id",
+                    "trace_id",
+                    "decision",
+                    "arguments_digest"
+                  ],
+                  "additionalProperties": true,
+                  "properties": {
+                    "action_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "run_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "trace_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "decision": {
+                      "type": "string",
+                      "description": "allow | deny | approval_required"
+                    },
+                    "rule_id": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "reason": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "approval_id": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "arguments_digest": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "tool"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "tool": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "effect": {
+                    "type": "string",
+                    "description": "read | propose | write | reversible_write | external | consequential | irreversible; omitted means external"
+                  },
+                  "arguments": {
+                    "type": "object",
+                    "description": "used for the decision and hashed; never stored"
+                  },
+                  "arguments_digest": {
+                    "type": "string",
+                    "description": "sha256 hex of the arguments, instead of sending them"
+                  },
+                  "project_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "agent_name": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "framework": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "session_id": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "trace_id": {
+                    "type": "string",
+                    "maxLength": 200
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/governance/actions/{action_id}/result": {
+      "post": {
+        "operationId": "governance.actions.report_result",
+        "summary": "Report how an allowed external tool call ended. Digests and counts only; never output.",
+        "tags": [
+          "governance"
+        ],
+        "x-kavach-stability": "PUBLIC_STABLE",
+        "x-kavach-permissions": [],
+        "parameters": [
+          {
+            "name": "action_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "action_id",
+                    "status"
+                  ],
+                  "additionalProperties": true,
+                  "properties": {
+                    "action_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "run_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "status": {
+                      "type": "string",
+                      "description": "completed | failed"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "status"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "description": "success | error"
+                  },
+                  "duration_ms": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "output_digest": {
+                    "type": "string",
+                    "description": "sha256 hex"
+                  },
+                  "output_bytes": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "error_code": {
+                    "type": "string",
+                    "maxLength": 100
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/agent-layers": {
+      "get": {
+        "operationId": "agent_layers.list",
+        "summary": "List the layers an agent can be composed from: the platform archetypes (layer_kind=archetype) and the organisation's own layers.",
+        "tags": [
+          "agent_layers"
+        ],
+        "x-kavach-stability": "PUBLIC_STABLE",
+        "x-kavach-permissions": [],
+        "parameters": [
+          {
+            "name": "layer_kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "e.g. archetype or organization"
+            }
+          },
+          {
+            "name": "include_factory",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items"
+                  ],
+                  "additionalProperties": true,
+                  "properties": {
+                    "total": {
+                      "type": "integer"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "layer_kind",
+                          "layer_key"
+                        ],
+                        "additionalProperties": true,
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "layer_kind": {
+                            "type": "string",
+                            "description": "archetype | industry | ... (factory) | organization | department | user (tenant)"
+                          },
+                          "layer_key": {
+                            "type": "string"
+                          },
+                          "ordinal": {
+                            "type": "integer"
+                          },
+                          "organization_id": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "department_id": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "user_id": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "display_name": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "is_active": {
+                            "type": "boolean"
+                          },
+                          "is_factory": {
+                            "type": "boolean",
+                            "description": "true for a platform layer shared by every tenant (an archetype)"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "agent_layers.create",
+        "summary": "Create the organisation layer (org:<org id>) an agent's configuration is versioned in, when the organisation has none yet.",
+        "tags": [
+          "agent_layers"
+        ],
+        "x-kavach-stability": "PUBLIC_STABLE",
+        "x-kavach-permissions": [],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "layer_kind",
+                    "layer_key"
+                  ],
+                  "additionalProperties": true,
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "layer_kind": {
+                      "type": "string",
+                      "description": "archetype | industry | ... (factory) | organization | department | user (tenant)"
+                    },
+                    "layer_key": {
+                      "type": "string"
+                    },
+                    "ordinal": {
+                      "type": "integer"
+                    },
+                    "organization_id": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "department_id": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "user_id": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "display_name": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "is_active": {
+                      "type": "boolean"
+                    },
+                    "is_factory": {
+                      "type": "boolean",
+                      "description": "true for a platform layer shared by every tenant (an archetype)"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "layer_kind",
+                  "layer_key",
+                  "display_name"
+                ],
+                "additionalProperties": true,
+                "properties": {
+                  "layer_kind": {
+                    "type": "string"
+                  },
+                  "layer_key": {
+                    "type": "string",
+                    "description": "for the organisation overlay: org:<organization id>"
+                  },
+                  "display_name": {
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "department_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "user_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "project_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "required for a tenant layer"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/agent-layers/{layer_id}/versions": {
+      "get": {
+        "operationId": "agent_layers.versions.list",
+        "summary": "List a layer's immutable versions, to pin an archetype version or reuse an identical organisation version.",
+        "tags": [
+          "agent_layers"
+        ],
+        "x-kavach-stability": "PUBLIC_STABLE",
+        "x-kavach-permissions": [],
+        "parameters": [
+          {
+            "name": "layer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items"
+                  ],
+                  "additionalProperties": true,
+                  "properties": {
+                    "total": {
+                      "type": "integer"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "layer_id",
+                          "semver",
+                          "status"
+                        ],
+                        "additionalProperties": true,
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "layer_id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "semver": {
+                            "type": "string"
+                          },
+                          "content_digest": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string",
+                            "description": "draft | published | superseded | deprecated"
+                          },
+                          "prompt_tokens": {
+                            "type": "integer"
+                          },
+                          "contributes": {
+                            "type": "object",
+                            "additionalProperties": true
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "agent_layers.versions.create",
+        "summary": "Author an immutable, content-addressed version of a layer (the agent's instructions and tool narrowing). Identical content is a 409.",
+        "tags": [
+          "agent_layers"
+        ],
+        "x-kavach-stability": "PUBLIC_STABLE",
+        "x-kavach-permissions": [],
+        "parameters": [
+          {
+            "name": "layer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "layer_id",
+                    "semver",
+                    "status"
+                  ],
+                  "additionalProperties": true,
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "layer_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "semver": {
+                      "type": "string"
+                    },
+                    "content_digest": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "description": "draft | published | superseded | deprecated"
+                    },
+                    "prompt_tokens": {
+                      "type": "integer"
+                    },
+                    "contributes": {
+                      "type": "object",
+                      "additionalProperties": true
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "semver",
+                  "contributes"
+                ],
+                "additionalProperties": true,
+                "properties": {
+                  "semver": {
+                    "type": "string",
+                    "description": "an exact semantic version, e.g. 1.0.0"
+                  },
+                  "contributes": {
+                    "type": "object",
+                    "additionalProperties": true,
+                    "description": "the contribution slots (prompt_sections, tools, knowledge, policy, context, model, ...); an unknown slot is refused"
+                  },
+                  "requires": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/agent-compositions": {
+      "post": {
+        "operationId": "agent_compositions.create",
+        "summary": "Resolve a layer stack into a composition version, the unit agents.publish evaluates and releases. Idempotent on the layer tuple (reused: true).",
+        "tags": [
+          "agent_compositions"
+        ],
+        "x-kavach-stability": "PUBLIC_STABLE",
+        "x-kavach-permissions": [],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "composition_key",
+                    "version_number",
+                    "status"
+                  ],
+                  "additionalProperties": true,
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "composition_key": {
+                      "type": "string"
+                    },
+                    "version_number": {
+                      "type": "integer"
+                    },
+                    "composition_digest": {
+                      "type": "string"
+                    },
+                    "stable_prefix_digest": {
+                      "type": "string"
+                    },
+                    "resolver_version": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "project_id": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "pinned_layers": {
+                      "type": [
+                        "object",
+                        "array",
+                        "string",
+                        "number",
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "effective_agent": {
+                      "type": [
+                        "object",
+                        "array",
+                        "string",
+                        "number",
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "provenance": {
+                      "type": [
+                        "object",
+                        "array",
+                        "string",
+                        "number",
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "reused": {
+                      "type": "boolean",
+                      "description": "true when this exact layer tuple was already composed in the project (create only)"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "composition_key",
+                  "layers",
+                  "project_id"
+                ],
+                "additionalProperties": true,
+                "properties": {
+                  "composition_key": {
+                    "type": "string",
+                    "description": "agent-<agent id> for an agent's composition: agents.publish resolves that key"
+                  },
+                  "layers": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "layer_kind",
+                        "layer_key"
+                      ],
+                      "additionalProperties": true,
+                      "properties": {
+                        "layer_kind": {
+                          "type": "string"
+                        },
+                        "layer_key": {
+                          "type": "string"
+                        },
+                        "semver": {
+                          "type": "string",
+                          "description": "omit to pin the published version"
+                        }
+                      }
+                    }
+                  },
+                  "project_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "agent_compositions.list",
+        "summary": "List composition versions, with each one's evaluation state.",
+        "tags": [
+          "agent_compositions"
+        ],
+        "x-kavach-stability": "PUBLIC_STABLE",
+        "x-kavach-permissions": [],
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items"
+                  ],
+                  "additionalProperties": true,
+                  "properties": {
+                    "total": {
+                      "type": "integer"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "composition_key",
+                          "version_number",
+                          "status"
+                        ],
+                        "additionalProperties": true,
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "composition_key": {
+                            "type": "string"
+                          },
+                          "version_number": {
+                            "type": "integer"
+                          },
+                          "composition_digest": {
+                            "type": "string"
+                          },
+                          "stable_prefix_digest": {
+                            "type": "string"
+                          },
+                          "resolver_version": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string"
+                          },
+                          "project_id": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "pinned_layers": {
+                            "type": [
+                              "object",
+                              "array",
+                              "string",
+                              "number",
+                              "boolean",
+                              "null"
+                            ]
+                          },
+                          "effective_agent": {
+                            "type": [
+                              "object",
+                              "array",
+                              "string",
+                              "number",
+                              "boolean",
+                              "null"
+                            ]
+                          },
+                          "provenance": {
+                            "type": [
+                              "object",
+                              "array",
+                              "string",
+                              "number",
+                              "boolean",
+                              "null"
+                            ]
+                          },
+                          "reused": {
+                            "type": "boolean",
+                            "description": "true when this exact layer tuple was already composed in the project (create only)"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/agent-compositions/{composition_id}": {
+      "get": {
+        "operationId": "agent_compositions.get",
+        "summary": "Read one composition version: its pinned layers and the resolved effective agent.",
+        "tags": [
+          "agent_compositions"
+        ],
+        "x-kavach-stability": "PUBLIC_STABLE",
+        "x-kavach-permissions": [],
+        "parameters": [
+          {
+            "name": "composition_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "composition_key",
+                    "version_number",
+                    "status"
+                  ],
+                  "additionalProperties": true,
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "composition_key": {
+                      "type": "string"
+                    },
+                    "version_number": {
+                      "type": "integer"
+                    },
+                    "composition_digest": {
+                      "type": "string"
+                    },
+                    "stable_prefix_digest": {
+                      "type": "string"
+                    },
+                    "resolver_version": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "project_id": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "pinned_layers": {
+                      "type": [
+                        "object",
+                        "array",
+                        "string",
+                        "number",
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "effective_agent": {
+                      "type": [
+                        "object",
+                        "array",
+                        "string",
+                        "number",
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "provenance": {
+                      "type": [
+                        "object",
+                        "array",
+                        "string",
+                        "number",
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "reused": {
+                      "type": "boolean",
+                      "description": "true when this exact layer tuple was already composed in the project (create only)"
+                    }
+                  }
                 }
               }
             }

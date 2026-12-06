@@ -551,3 +551,134 @@ def test_31_creative_asset_bytes_async():
         async with AsyncKavach("bsk_test", base_url=f"{BASE}/api/v1") as a:
             assert await a.creative.assets.content("as1") == ASSET
     asyncio.run(go())
+
+
+def test_32_agent_create_update(k):
+    assert k.agents.create(name="Bot", project_id="p1")["id"] == "a2"
+    assert k.agents.update("a2", {"description": "d"})["description"] == "d"
+    c, p = log()
+    assert (c["method"], c["path"], c["body"]) == ("POST", "/api/v1/agents", {"name": "Bot", "project_id": "p1"})
+    assert (p["method"], p["path"], p["body"]) == ("PUT", "/api/v1/agents/a2", {"description": "d"})
+    assert c["headers"]["idempotency-key"] and p["headers"]["idempotency-key"]
+
+
+def test_33_publish_and_wait(k):
+    assert k.agents.publish("a2", composition_version_id="cv1")["pipeline"]["id"] == "pl1"
+    assert log()[0]["body"] == {"composition_version_id": "cv1"}
+    assert k.release_pipelines.get("pl1")["status"] == "running"
+    httpx.post(f"{BASE}/__reset")
+    assert k.agents.publish_and_wait("a2", composition_version_id="cv1", interval=0.001)["status"] == "succeeded"
+    httpx.post(f"{BASE}/__reset")
+    assert k.agents.publish_and_wait("a2", interval=0.001)["status"] == "succeeded"
+    assert log()[0]["body"] == {}
+    with pytest.raises(ApprovalRequiredError) as e:
+        k.agents.publish_and_wait("gated", composition_version_id="cv1", interval=0.001)
+    assert e.value.approval_id == "pl2"
+
+
+def test_34_external_action_governance(k):
+    c = k.governance.check_action(tool="send_email", effect="external", arguments={"to": "x"}, project_id="p1")
+    assert (c["decision"], c["action_id"]) == ("allow", "ga1")
+    assert k.governance.report_result("ga1", "success", 12)["status"] == "completed"
+    l = log()
+    assert (l[0]["path"], l[0]["body"]) == ("/api/v1/governance/actions/check",
+                                            {"tool": "send_email", "effect": "external", "arguments": {"to": "x"}, "project_id": "p1"})
+    assert (l[1]["path"], l[1]["body"]) == ("/api/v1/governance/actions/ga1/result", {"status": "success", "duration_ms": 12})
+    httpx.post(f"{BASE}/__reset")
+    ran = []
+    assert k.governance.guard("wire", {"amount": 1}, lambda: ran.append(1) or "ok", interval=0.001) == "ok"
+    assert ran == [1]
+    l = log()
+    assert any(x["path"] == "/api/v1/governance/approvals/ap1/status" for x in l)
+    assert next(x for x in l if x["path"] == "/api/v1/governance/actions/ga2/result")["body"]["status"] == "success"
+    with pytest.raises(PermissionDeniedError) as e:
+        k.governance.guard("rm", {}, lambda: ran.append(2))
+    assert e.value.code == "policy_denied" and ran == [1]
+
+
+def test_34_guard_async():
+    async def go():
+        async with AsyncKavach("bsk_test", base_url=f"{BASE}/api/v1") as a:
+            async def fn():
+                return "ok"
+            assert await a.governance.guard("wire", {"amount": 1}, fn, interval=0.001) == "ok"
+            assert (await a.agents.publish_and_wait("a2", composition_version_id="cv1", interval=0.001))["status"] == "succeeded"
+    httpx.post(f"{BASE}/__reset")
+    asyncio.run(go())
+
+
+def test_35_agent_handle(k):
+    a = k.agent("a3")
+    assert a.invoke("hi")["answer"] == "echo:hi"
+    assert [r["answer"] for r in a.batch(["x", "y"])] == ["echo:x", "echo:y"]
+    assert [e["type"] for e in a.stream("hi")] == ["run.started", "run.completed"]
+    run = next(x for x in log() if x["method"] == "POST" and (x["body"] or {}).get("run_id"))
+    assert len(run["body"]["run_id"]) == 36
+
+    async def go():
+        assert (await a.ainvoke("z"))["answer"] == "echo:z"
+        assert [r["answer"] for r in await a.abatch(["x", "y"])] == ["echo:x", "echo:y"]
+        assert [e["type"] async for e in a.astream("hi")] == ["run.started", "run.completed"]
+        async with AsyncKavach("bsk_test", base_url=f"{BASE}/api/v1") as ak:
+            h = ak.agent("a3")
+            assert (await h.ainvoke("q"))["answer"] == "echo:q"
+            assert [r["answer"] for r in await h.batch(["x", "y"])] == ["echo:x", "echo:y"]
+            assert [e["type"] async for e in h.astream("hi")] == ["run.started", "run.completed"]
+    asyncio.run(go())
+
+
+def test_36_layers_and_compositions(k):
+    httpx.post(f"{BASE}/__reset")
+    assert k.agent_layers.list(layer_kind="archetype")["items"][0]["layer_key"] == "enterprise-research"
+    assert k.agent_layers.create(layer_kind="organization", layer_key="org:o1", display_name="Org", project_id="p1")["id"] == "L1"
+    v = k.agent_layers.versions.create("L1", semver="1.0.0", contributes={})
+    assert (v["semver"], v["status"]) == ("1.0.0", "draft")
+    assert len(k.agent_layers.versions.list("L1")["items"]) == 1
+    layers = [{"layer_kind": "archetype", "layer_key": "enterprise-research"}]
+    assert k.agent_compositions.create(composition_key="agent-a2", project_id="p1", layers=layers)["id"] == "cv1"
+    lst = k.agent_compositions.list(project_id="p1")
+    assert (len(lst["items"]), lst["items"][0]["composition_key"]) == (1, "agent-a2")
+    assert k.agent_compositions.get("cv1")["id"] == "cv1"
+    l = log()
+    assert l[0]["query"] == "?layer_kind=archetype"
+    assert (l[1]["method"], l[1]["path"], l[1]["body"]) == ("POST", "/api/v1/agent-layers",
+        {"layer_kind": "organization", "layer_key": "org:o1", "display_name": "Org", "project_id": "p1"})
+    assert l[4]["body"] == {"composition_key": "agent-a2", "project_id": "p1", "layers": layers}
+
+
+COMP = {"composition_key": "agent-a2", "project_id": "p1", "layers": [
+    {"layer_kind": "archetype", "layer_key": "enterprise-research", "semver": "1.2.0"},
+    {"layer_kind": "organization", "layer_key": "org:o1", "semver": "1.0.0"}]}
+SECTIONS = [{"name": "identity", "content": "You are Bot."}, {"name": "instructions", "content": "Be brief."}]
+
+
+def _check_compose_log(first, second):
+    assert next(x for x in first if x["method"] == "PUT")["body"] == {"model_name": "m1"}
+    layer = next(x for x in first if x["method"] == "POST" and x["path"] == "/api/v1/agent-layers")["body"]
+    assert (layer["layer_kind"], layer["layer_key"], layer["project_id"]) == ("organization", "org:o1", "p1")
+    ver = next(x for x in first if x["method"] == "POST" and x["path"] == "/api/v1/agent-layers/L1/versions")["body"]
+    assert ver == {"semver": "1.0.0", "contributes": {"prompt_sections": SECTIONS, "tools": {"deny": ["web_search", "read_document"]}}}
+    assert next(x for x in first if x["path"] == "/api/v1/agent-compositions")["body"] == COMP
+    assert not any(x["method"] == "PUT" or (x["method"] == "POST" and x["path"].startswith("/api/v1/agent-layers")) for x in second)
+    assert next(x for x in second if x["path"] == "/api/v1/agent-compositions")["body"] == COMP
+
+
+def test_37_compose(k):
+    httpx.post(f"{BASE}/__reset")
+    assert k.agents.compose("a2", archetype="enterprise-research", instructions="Be brief.", model="m1")["id"] == "cv1"
+    n = len(log())
+    k.agents.compose("a2", archetype="enterprise-research", instructions="Be brief.")
+    l = log()
+    _check_compose_log(l[:n], l[n:])
+
+
+def test_37_compose_async():
+    async def go():
+        async with AsyncKavach("bsk_test", base_url=f"{BASE}/api/v1") as a:
+            assert (await a.agents.compose("a2", archetype="enterprise-research", instructions="Be brief.", model="m1"))["id"] == "cv1"
+            n = len(log())
+            await a.agents.compose("a2", archetype="enterprise-research", instructions="Be brief.")
+            l = log()
+            _check_compose_log(l[:n], l[n:])
+    httpx.post(f"{BASE}/__reset")
+    asyncio.run(go())

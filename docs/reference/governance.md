@@ -168,3 +168,46 @@ The organisation's compliance report.
 | Rust | `k.compliance_report().await` |
 | Java | `k.governance().complianceReport()` |
 | .NET | `k.Governance.ComplianceReportAsync()` |
+
+## `governance.actions.check`
+
+`POST /governance/actions/check`
+
+Ask the canonical policy gate whether an external agent (LangGraph, CrewAI, ...) may make one tool call: allow, deny (rule_id) or approval_required (approval_id; wait, then repeat the identical check). Each check is a run with a trace and an audit row.
+
+- Stability: stable within v0 (see [stability](../stability.md))
+- Auth: API key
+- Request body: object: `tool`, `effect`, `arguments`, `arguments_digest`, `project_id`, `agent_name`, `framework`, `session_id`, `trace_id`
+- Response 200: object: `action_id`, `run_id`, `trace_id`, `decision`, `rule_id`, `reason`, `approval_id`, `arguments_digest`
+- Errors: `Error` envelope (see [errors](../concepts/errors.md))
+
+| Language | Call |
+|---|---|
+| TypeScript | `k.governance.checkAction({ tool, effect, arguments }) // or guard(tool, args, fn)` |
+| Python | `k.governance.check_action(tool=..., effect=..., arguments=...)  # or guard(tool, args, fn)` |
+| Go | `c.Governance.CheckAction(ctx, kavach.ActionCheckRequest{...}) // or Guard` |
+| Rust | `k.check_action(&body).await // or guard` |
+| Java | `k.governance().checkAction(body) // or guard` |
+| .NET | `k.Governance.CheckActionAsync(body) // or GuardAsync` |
+
+## `governance.actions.report_result`
+
+`POST /governance/actions/{action_id}/result`
+
+Report how an allowed external tool call ended. Digests and counts only; never output.
+
+- Stability: stable within v0 (see [stability](../stability.md))
+- Auth: API key
+- Parameters: `action_id` (path, required)
+- Request body: object: `status`, `duration_ms`, `output_digest`, `output_bytes`, `error_code`
+- Response 200: object: `action_id`, `run_id`, `status`
+- Errors: `Error` envelope (see [errors](../concepts/errors.md))
+
+| Language | Call |
+|---|---|
+| TypeScript | `k.governance.reportResult(actionId, "success", durationMs)` |
+| Python | `k.governance.report_result(action_id, "success", duration_ms)` |
+| Go | `c.Governance.ReportResult(ctx, id, "success", d)` |
+| Rust | `k.report_action_result(id, "success", Some(d)).await` |
+| Java | `k.governance().reportResult(id, "success", d)` |
+| .NET | `k.Governance.ReportResultAsync(id, "success", d)` |
