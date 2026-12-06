@@ -31,7 +31,7 @@ public sealed class KavachOptions
 /// <summary>Client for the Kavach public API (preview). Thread-safe.</summary>
 public sealed partial class KavachClient
 {
-    public const string Version = "0.3.1";
+    public const string Version = "0.4.0";
     public const string DefaultBaseUrl = "https://api.bluehawks.ai/api/v1";
     static readonly HashSet<int> RetryStatus = [429, 502, 503, 504];
     static readonly HashSet<string> StreamEnd = ["run.completed", "run.failed", "run.cancelled", "run.approval.required"];

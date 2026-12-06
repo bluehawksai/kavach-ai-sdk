@@ -1123,6 +1123,99 @@ pub struct Department {
     pub extra: Map<String, Value>,
 }
 
+/// a `scheduled_jobs` row (to_jsonb); columns from the migrations
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct ScheduledJobSummary {
+    pub id: Option<String>,
+    pub organization_id: Option<String>,
+    pub project_id: Option<String>,
+    pub created_by: Option<String>,
+    pub name: Option<String>,
+    pub job_type: Option<String>,
+    pub cron_expression: Option<String>,
+    pub timezone: Option<String>,
+    pub is_active: Option<bool>,
+    pub agent_id: Option<String>,
+    pub workflow_id: Option<String>,
+    pub next_run_at: Option<String>,
+    pub last_run_at: Option<String>,
+    pub created_at: Option<String>,
+    pub updated_at: Option<String>,
+    pub created_by_name: Option<String>,
+    pub workflow_name: Option<String>,
+    pub agent_name: Option<String>,
+    pub last_status: Option<String>,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// a `scheduled_jobs` row (to_jsonb); columns from the migrations
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct ScheduledJob {
+    pub id: Option<String>,
+    pub organization_id: Option<String>,
+    pub project_id: Option<String>,
+    pub created_by: Option<String>,
+    pub name: Option<String>,
+    pub job_type: Option<String>,
+    pub cron_expression: Option<String>,
+    pub timezone: Option<String>,
+    pub is_active: Option<bool>,
+    pub agent_id: Option<String>,
+    pub workflow_id: Option<String>,
+    pub next_run_at: Option<String>,
+    pub last_run_at: Option<String>,
+    pub created_at: Option<String>,
+    pub updated_at: Option<String>,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// the created job; when no scheduler runs in the deployment, {job, is_active:false, note} instead
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct ScheduledJobCreated {
+    pub id: Option<String>,
+    pub organization_id: Option<String>,
+    pub project_id: Option<String>,
+    pub created_by: Option<String>,
+    pub name: Option<String>,
+    pub job_type: Option<String>,
+    pub cron_expression: Option<String>,
+    pub timezone: Option<String>,
+    pub is_active: Option<bool>,
+    pub agent_id: Option<String>,
+    pub workflow_id: Option<String>,
+    pub next_run_at: Option<String>,
+    pub last_run_at: Option<String>,
+    pub created_at: Option<String>,
+    pub updated_at: Option<String>,
+    pub job: Option<ScheduledJob>,
+    pub note: Option<String>,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// a `scheduled_job_runs` row (to_jsonb)
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct ScheduledJobRun {
+    pub id: Option<String>,
+    pub job_id: Option<String>,
+    pub status: Option<String>,
+    pub started_at: Option<String>,
+    pub completed_at: Option<String>,
+    pub error: Option<String>,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
 /// BrainContextEntry (see openapi.json)
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
@@ -1777,6 +1870,8 @@ pub struct McpToolCallResult {
     pub document_page_image: Option<McpToolCallResultDocumentPageImage>,
     pub untrusted_instructions_detected: Option<Vec<Value>>,
     pub notice: Option<String>,
+    pub run_id: Option<String>,
+    pub trace_id: Option<String>,
     /// Fields the server sent that this model does not name.
     #[serde(flatten)]
     pub extra: Map<String, Value>,

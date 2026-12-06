@@ -109,6 +109,14 @@ const server = createServer(async (req, res) => {
   const b = body && isJson ? JSON.parse(body) : {};
   if (p === "/api/v1/agents" && M === "POST") return json(res, 201, { id: "a2", organization_id: "o1", is_active: true, ...b });
   if (p === "/api/v1/agents/a2" && M === "PUT") return json(res, 200, { id: "a2", name: "Bot", project_id: "p1", ...b });
+  // v0.4: scheduled jobs (38).
+  const job = { id: "j1", organization_id: "o1", project_id: "p1", name: "Nightly", job_type: "agent", cron_expression: "0 2 * * *", timezone: "UTC", is_active: true };
+  if (p === "/api/v1/schedules" && M === "GET") return json(res, 200, { items: [{ ...job, agent_name: "Bot" }], total: 1 });
+  if (p === "/api/v1/schedules" && M === "POST") return json(res, 201, { ...job, ...b });
+  if (p === "/api/v1/schedules/j1" && M === "GET") return json(res, 200, job);
+  if (p === "/api/v1/schedules/j1" && M === "PATCH") return json(res, 200, { ...job, ...b });
+  if (p === "/api/v1/schedules/j1" && M === "DELETE") { res.writeHead(204); return res.end(); }
+  if (p === "/api/v1/schedules/j1/runs") return json(res, 200, { items: [{ id: "jr1", job_id: "j1", status: "completed" }], total: 1 });
   // v0.4: layers and compositions (36), agents.compose (37).
   if (p === "/api/v1/agents/a2" && M === "GET") return json(res, 200, { id: "a2", organization_id: "o1", project_id: "p1", name: "Bot" });
   if (p === "/api/v1/agent-layers" && M === "GET") {
@@ -177,7 +185,7 @@ const server = createServer(async (req, res) => {
   if (p === "/api/v1/workflow_runs") return json(res, 200, { runs: [wr], total: 1 });
   if (p === "/api/v1/workflow_runs/wr1") return json(res, 200, { ...wr, human_tasks: [] });
   if (p === "/api/v1/workflow_runs/wr1/cancel" && req.method === "POST") return json(res, 200, { status: "cancelled" });
-  if (p === "/api/v1/departments") return json(res, 200, [{ id: "d1", organization_id: "o1", name: "People" }]);
+  if (p === "/api/v1/departments") return json(res, 200, { items: [{ id: "d1", organization_id: "o1", name: "People" }], returned: 1, limit: 200, truncated: false, next_cursor: null });
   if (p === "/api/v1/brain-context")
     return json(res, 200, { entries: [], scopes: [], withheld_scopes: [], contradictions: [], omitted: [], citations: [], order: [],
       metadata: { resolver_version: "brain-context-resolver/3", organization_id: "o1", purpose: url.searchParams.get("purpose") ?? "chat", epoch: 1, kept: 0 } });

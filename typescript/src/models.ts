@@ -900,6 +900,83 @@ export interface Department {
   [k: string]: unknown;
 }
 
+/** a `scheduled_jobs` row (to_jsonb); columns from the migrations */
+export interface ScheduledJobSummary {
+  id: string;
+  organization_id?: string | null;
+  project_id?: string | null;
+  created_by?: string | null;
+  name: string;
+  job_type?: string | null;
+  cron_expression: string;
+  timezone?: string | null;
+  is_active?: boolean | null;
+  agent_id?: string | null;
+  workflow_id?: string | null;
+  next_run_at?: string | null;
+  last_run_at?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+  created_by_name?: string | null;
+  workflow_name?: string | null;
+  agent_name?: string | null;
+  last_status?: string | null;
+  [k: string]: unknown;
+}
+
+/** a `scheduled_jobs` row (to_jsonb); columns from the migrations */
+export interface ScheduledJob {
+  id: string;
+  organization_id?: string | null;
+  project_id?: string | null;
+  created_by?: string | null;
+  name: string;
+  job_type?: string | null;
+  cron_expression: string;
+  timezone?: string | null;
+  is_active?: boolean | null;
+  agent_id?: string | null;
+  workflow_id?: string | null;
+  next_run_at?: string | null;
+  last_run_at?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+  [k: string]: unknown;
+}
+
+/** the created job; when no scheduler runs in the deployment, {job, is_active:false, note} instead */
+export interface ScheduledJobCreated {
+  id?: string | null;
+  organization_id?: string | null;
+  project_id?: string | null;
+  created_by?: string | null;
+  name?: string | null;
+  job_type?: string | null;
+  cron_expression?: string | null;
+  timezone?: string | null;
+  is_active?: boolean | null;
+  agent_id?: string | null;
+  workflow_id?: string | null;
+  next_run_at?: string | null;
+  last_run_at?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+  job?: ScheduledJob | null;
+  note?: string | null;
+  [k: string]: unknown;
+}
+
+/** a `scheduled_job_runs` row (to_jsonb) */
+export interface ScheduledJobRun {
+  id: string;
+  job_id: string;
+  status?: string | null;
+  started_at?: string | null;
+  completed_at?: string | null;
+  error?: string | null;
+  [k: string]: unknown;
+}
+
 /** BrainContextEntry (see openapi.json) */
 export interface BrainContextEntry {
   citation: string;
@@ -1388,6 +1465,8 @@ export interface McpToolCallResult {
   document_page_image?: McpToolCallResultDocumentPageImage | null;
   untrusted_instructions_detected?: unknown[] | null;
   notice?: string | null;
+  run_id: string;
+  trace_id: string;
   [k: string]: unknown;
 }
 

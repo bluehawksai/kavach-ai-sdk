@@ -308,7 +308,7 @@ func TestConformance(t *testing.T) {
 		must(err)
 		k, err := c.APIKeys.List(ctx)
 		must(err)
-		if d[0].Name != "People" || b.Metadata.Purpose != "chat" || k.Items[0].Status != "active" {
+		if d.Items[0].Name != "People" || b.Metadata.Purpose != "chat" || k.Items[0].Status != "active" {
 			t.Fatal(d, b, k)
 		}
 		l := requests(t, base)
@@ -653,7 +653,7 @@ func TestConformanceV02(t *testing.T) {
 		http.Post(base+"/__reset", "", nil)
 		ls, err := c.AgentLayers.List(ctx, "archetype", true)
 		must(err)
-		l1, err := c.AgentLayers.Create(ctx, M{"layer_kind": "organization", "layer_key": "org:o1", "display_name": "Org", "project_id": "p1"})
+		l1, err := c.AgentLayers.Create(ctx, M{"layer_kind": "organization", "layer_key": "org:p1", "display_name": "Org", "project_id": "p1"})
 		must(err)
 		v, err := c.AgentLayers.CreateVersion(ctx, "L1", M{"semver": "1.0.0", "contributes": M{}})
 		must(err)
@@ -692,9 +692,9 @@ func TestConformanceV02(t *testing.T) {
 			}
 			return ""
 		}
-		comp := `{"composition_key":"agent-a2","layers":[{"layer_key":"enterprise-research","layer_kind":"archetype","semver":"1.2.0"},{"layer_key":"org:o1","layer_kind":"organization","semver":"1.0.0"}],"project_id":"p1"}`
+		comp := `{"composition_key":"agent-a2","layers":[{"layer_key":"enterprise-research","layer_kind":"archetype","semver":"1.2.0"},{"layer_key":"org:p1","layer_kind":"organization","semver":"1.0.0"}],"project_id":"p1"}`
 		if cv.ID != "cv1" || find(first, "PUT", "/api/v1/agents/a2") != `{"model_name":"m1"}` ||
-			!strings.Contains(find(first, "POST", "/api/v1/agent-layers"), `"layer_key":"org:o1"`) ||
+			!strings.Contains(find(first, "POST", "/api/v1/agent-layers"), `"layer_key":"org:p1"`) ||
 			find(first, "POST", "/api/v1/agent-layers/L1/versions") != `{"contributes":{"prompt_sections":[{"content":"You are Bot.","name":"identity"},{"content":"Be brief.","name":"instructions"}],"tools":{"deny":["web_search","read_document"]}},"semver":"1.0.0"}` ||
 			find(first, "POST", "/api/v1/agent-compositions") != comp || find(second, "POST", "/api/v1/agent-compositions") != comp {
 			t.Fatal(first)
@@ -703,6 +703,29 @@ func TestConformanceV02(t *testing.T) {
 			if x.Method == "PUT" || (x.Method == "POST" && strings.HasPrefix(x.Path, "/api/v1/agent-layers")) {
 				t.Fatal("second compose wrote", x)
 			}
+		}
+	})
+	t.Run("38 schedules", func(t *testing.T) {
+		http.Post(base+"/__reset", "", nil)
+		ls, err := c.Schedules.List(ctx, "p1")
+		must(err)
+		cr, err := c.Schedules.Create(ctx, M{"name": "Nightly", "cron_expression": "0 2 * * *", "project_id": "p1"}, "")
+		must(err)
+		g, err := c.Schedules.Get(ctx, "j1")
+		must(err)
+		u, err := c.Schedules.Update(ctx, "j1", M{"is_active": false})
+		must(err)
+		rs, err := c.Schedules.Runs(ctx, "j1")
+		must(err)
+		must(c.Schedules.Delete(ctx, "j1"))
+		if deref(ls.Items[0].AgentName) != "Bot" || deref(cr.ID) != "j1" || g.CronExpression != "0 2 * * *" || u.IsActive == nil || *u.IsActive ||
+			deref(rs.Items[0].Status) != "completed" {
+			t.Fatal(ls, cr, g, u, rs)
+		}
+		l := requests(t, base)
+		if !strings.Contains(l[0].Query, "project_id=p1") || l[1].Method != "POST" || l[1].Path != "/api/v1/schedules" ||
+			l[3].Method != "PATCH" || jsonOf(l[3].Body) != `{"is_active":false}` || l[5].Method != "DELETE" || l[5].Path != "/api/v1/schedules/j1" {
+			t.Fatal(l)
 		}
 	})
 }

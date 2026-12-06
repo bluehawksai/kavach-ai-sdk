@@ -1398,6 +1398,119 @@ func (m *Department) UnmarshalJSON(b []byte) error {
 	return json.Unmarshal(b, &m.Raw)
 }
 
+// ScheduledJobSummary: a `scheduled_jobs` row (to_jsonb); columns from the migrations
+// Raw holds every field the server sent.
+type ScheduledJobSummary struct {
+	ID             string  `json:"id"`
+	OrganizationID *string `json:"organization_id"`
+	ProjectID      *string `json:"project_id"`
+	CreatedBy      *string `json:"created_by"`
+	Name           string  `json:"name"`
+	JobType        *string `json:"job_type"`
+	CronExpression string  `json:"cron_expression"`
+	Timezone       *string `json:"timezone"`
+	IsActive       *bool   `json:"is_active"`
+	AgentID        *string `json:"agent_id"`
+	WorkflowID     *string `json:"workflow_id"`
+	NextRunAt      *string `json:"next_run_at"`
+	LastRunAt      *string `json:"last_run_at"`
+	CreatedAt      *string `json:"created_at"`
+	UpdatedAt      *string `json:"updated_at"`
+	CreatedByName  *string `json:"created_by_name"`
+	WorkflowName   *string `json:"workflow_name"`
+	AgentName      *string `json:"agent_name"`
+	LastStatus     *string `json:"last_status"`
+	Raw            M       `json:"-"`
+}
+
+func (m *ScheduledJobSummary) UnmarshalJSON(b []byte) error {
+	type plain ScheduledJobSummary
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
+// ScheduledJob: a `scheduled_jobs` row (to_jsonb); columns from the migrations
+// Raw holds every field the server sent.
+type ScheduledJob struct {
+	ID             string  `json:"id"`
+	OrganizationID *string `json:"organization_id"`
+	ProjectID      *string `json:"project_id"`
+	CreatedBy      *string `json:"created_by"`
+	Name           string  `json:"name"`
+	JobType        *string `json:"job_type"`
+	CronExpression string  `json:"cron_expression"`
+	Timezone       *string `json:"timezone"`
+	IsActive       *bool   `json:"is_active"`
+	AgentID        *string `json:"agent_id"`
+	WorkflowID     *string `json:"workflow_id"`
+	NextRunAt      *string `json:"next_run_at"`
+	LastRunAt      *string `json:"last_run_at"`
+	CreatedAt      *string `json:"created_at"`
+	UpdatedAt      *string `json:"updated_at"`
+	Raw            M       `json:"-"`
+}
+
+func (m *ScheduledJob) UnmarshalJSON(b []byte) error {
+	type plain ScheduledJob
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
+// ScheduledJobCreated: the created job; when no scheduler runs in the deployment, {job, is_active:false, note} instead
+// Raw holds every field the server sent.
+type ScheduledJobCreated struct {
+	ID             *string       `json:"id"`
+	OrganizationID *string       `json:"organization_id"`
+	ProjectID      *string       `json:"project_id"`
+	CreatedBy      *string       `json:"created_by"`
+	Name           *string       `json:"name"`
+	JobType        *string       `json:"job_type"`
+	CronExpression *string       `json:"cron_expression"`
+	Timezone       *string       `json:"timezone"`
+	IsActive       *bool         `json:"is_active"`
+	AgentID        *string       `json:"agent_id"`
+	WorkflowID     *string       `json:"workflow_id"`
+	NextRunAt      *string       `json:"next_run_at"`
+	LastRunAt      *string       `json:"last_run_at"`
+	CreatedAt      *string       `json:"created_at"`
+	UpdatedAt      *string       `json:"updated_at"`
+	Job            *ScheduledJob `json:"job"`
+	Note           *string       `json:"note"`
+	Raw            M             `json:"-"`
+}
+
+func (m *ScheduledJobCreated) UnmarshalJSON(b []byte) error {
+	type plain ScheduledJobCreated
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
+// ScheduledJobRun: a `scheduled_job_runs` row (to_jsonb)
+// Raw holds every field the server sent.
+type ScheduledJobRun struct {
+	ID          string  `json:"id"`
+	JobID       string  `json:"job_id"`
+	Status      *string `json:"status"`
+	StartedAt   *string `json:"started_at"`
+	CompletedAt *string `json:"completed_at"`
+	Error       *string `json:"error"`
+	Raw         M       `json:"-"`
+}
+
+func (m *ScheduledJobRun) UnmarshalJSON(b []byte) error {
+	type plain ScheduledJobRun
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
 // BrainContextEntry: BrainContextEntry (see openapi.json)
 // Raw holds every field the server sent.
 type BrainContextEntry struct {
@@ -2256,6 +2369,8 @@ type McpToolCallResult struct {
 	DocumentPageImage             *McpToolCallResultDocumentPageImage `json:"document_page_image"`
 	UntrustedInstructionsDetected []any                               `json:"untrusted_instructions_detected"`
 	Notice                        *string                             `json:"notice"`
+	RunID                         string                              `json:"run_id"`
+	TraceID                       string                              `json:"trace_id"`
 	Raw                           M                                   `json:"-"`
 }
 

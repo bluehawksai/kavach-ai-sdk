@@ -559,16 +559,45 @@ func (s *WorkflowRunsService) Cancel(ctx context.Context, id, reason string) (*W
 
 type DepartmentsService struct{ c *Client }
 
-func (s *DepartmentsService) List(ctx context.Context, includeArchived bool) ([]Department, error) {
+// List returns the organisation's departments, a page at a time (NextCursor).
+func (s *DepartmentsService) List(ctx context.Context, includeArchived bool, pg ...CursorPage) (*ListEnvelope[Department], error) {
 	var q url.Values
 	if includeArchived {
 		q = url.Values{"include_archived": {"true"}}
 	}
-	out, err := getAs[[]Department](ctx, s.c, "/departments", q)
-	if err != nil {
+	return list[Department](ctx, s.c, "/departments", cursorValues(q, pg))
+}
+
+// SchedulesService: scheduled jobs, cron triggers for an agent or a workflow. Writes are org admin.
+type SchedulesService struct{ c *Client }
+
+func (s *SchedulesService) List(ctx context.Context, projectID string) (*ListEnvelope[ScheduledJobSummary], error) {
+	var q url.Values
+	if projectID != "" {
+		q = url.Values{"project_id": {projectID}}
+	}
+	return list[ScheduledJobSummary](ctx, s.c, "/schedules", q)
+}
+func (s *SchedulesService) Get(ctx context.Context, id string) (*ScheduledJob, error) {
+	return getAs[ScheduledJob](ctx, s.c, "/schedules/"+p(id), nil)
+}
+func (s *SchedulesService) Create(ctx context.Context, body M, idempotencyKey string) (*ScheduledJobCreated, error) {
+	return postAs[ScheduledJobCreated](ctx, s.c, "/schedules", body, idempotencyKey)
+}
+
+// Update changes name, cron_expression or is_active.
+func (s *SchedulesService) Update(ctx context.Context, id string, body M) (*ScheduledJob, error) {
+	var out ScheduledJob
+	if err := s.c.Request(ctx, http.MethodPatch, "/schedules/"+p(id), nil, body, nil, &out); err != nil {
 		return nil, err
 	}
-	return *out, nil
+	return &out, nil
+}
+func (s *SchedulesService) Delete(ctx context.Context, id string) error {
+	return s.c.Request(ctx, http.MethodDelete, "/schedules/"+p(id), nil, nil, nil, nil)
+}
+func (s *SchedulesService) Runs(ctx context.Context, id string) (*ListEnvelope[ScheduledJobRun], error) {
+	return list[ScheduledJobRun](ctx, s.c, "/schedules/"+p(id)+"/runs", nil)
 }
 
 type BrainService struct{ c *Client }

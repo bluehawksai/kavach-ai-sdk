@@ -885,6 +885,79 @@ Department = TypedDict("Department", {
     "updated_at": Optional[str],
 }, total=False)
 
+# a `scheduled_jobs` row (to_jsonb); columns from the migrations
+ScheduledJobSummary = TypedDict("ScheduledJobSummary", {
+    "id": str,
+    "organization_id": Optional[str],
+    "project_id": Optional[str],
+    "created_by": Optional[str],
+    "name": str,
+    "job_type": Optional[str],
+    "cron_expression": str,
+    "timezone": Optional[str],
+    "is_active": Optional[bool],
+    "agent_id": Optional[str],
+    "workflow_id": Optional[str],
+    "next_run_at": Optional[str],
+    "last_run_at": Optional[str],
+    "created_at": Optional[str],
+    "updated_at": Optional[str],
+    "created_by_name": Optional[str],
+    "workflow_name": Optional[str],
+    "agent_name": Optional[str],
+    "last_status": Optional[str],
+}, total=False)
+
+# a `scheduled_jobs` row (to_jsonb); columns from the migrations
+ScheduledJob = TypedDict("ScheduledJob", {
+    "id": str,
+    "organization_id": Optional[str],
+    "project_id": Optional[str],
+    "created_by": Optional[str],
+    "name": str,
+    "job_type": Optional[str],
+    "cron_expression": str,
+    "timezone": Optional[str],
+    "is_active": Optional[bool],
+    "agent_id": Optional[str],
+    "workflow_id": Optional[str],
+    "next_run_at": Optional[str],
+    "last_run_at": Optional[str],
+    "created_at": Optional[str],
+    "updated_at": Optional[str],
+}, total=False)
+
+# the created job; when no scheduler runs in the deployment, {job, is_active:false, note} instead
+ScheduledJobCreated = TypedDict("ScheduledJobCreated", {
+    "id": Optional[str],
+    "organization_id": Optional[str],
+    "project_id": Optional[str],
+    "created_by": Optional[str],
+    "name": Optional[str],
+    "job_type": Optional[str],
+    "cron_expression": Optional[str],
+    "timezone": Optional[str],
+    "is_active": Optional[bool],
+    "agent_id": Optional[str],
+    "workflow_id": Optional[str],
+    "next_run_at": Optional[str],
+    "last_run_at": Optional[str],
+    "created_at": Optional[str],
+    "updated_at": Optional[str],
+    "job": Optional[ScheduledJob],
+    "note": Optional[str],
+}, total=False)
+
+# a `scheduled_job_runs` row (to_jsonb)
+ScheduledJobRun = TypedDict("ScheduledJobRun", {
+    "id": str,
+    "job_id": str,
+    "status": Optional[str],
+    "started_at": Optional[str],
+    "completed_at": Optional[str],
+    "error": Optional[str],
+}, total=False)
+
 # BrainContextEntry (see openapi.json)
 BrainContextEntry = TypedDict("BrainContextEntry", {
     "citation": str,
@@ -1332,6 +1405,8 @@ McpToolCallResult = TypedDict("McpToolCallResult", {
     "document_page_image": Optional[McpToolCallResultDocumentPageImage],
     "untrusted_instructions_detected": Optional[List[Any]],
     "notice": Optional[str],
+    "run_id": str,
+    "trace_id": str,
 }, total=False)
 
 # ModelConfig (see openapi.json)
@@ -1599,6 +1674,9 @@ OrgMemoryEntryList = TypedDict("OrgMemoryEntryList", {"items": List[OrgMemoryEnt
 MyAgentMemoryList = TypedDict("MyAgentMemoryList", {"items": List[MyAgentMemory], "returned": int, "limit": Optional[int], "total": int, "truncated": bool, "ordering": str, "continuation": str, "next_cursor": Optional[str]}, total=False)
 WebhookList = TypedDict("WebhookList", {"items": List[Webhook], "returned": int, "limit": Optional[int], "total": int, "truncated": bool, "ordering": str, "continuation": str, "next_cursor": Optional[str]}, total=False)
 DomainEventList = TypedDict("DomainEventList", {"items": List[DomainEvent], "returned": int, "limit": Optional[int], "total": int, "truncated": bool, "ordering": str, "continuation": str, "next_cursor": Optional[str]}, total=False)
+DepartmentList = TypedDict("DepartmentList", {"items": List[Department], "returned": int, "limit": Optional[int], "total": int, "truncated": bool, "ordering": str, "continuation": str, "next_cursor": Optional[str]}, total=False)
+ScheduledJobSummaryList = TypedDict("ScheduledJobSummaryList", {"items": List[ScheduledJobSummary], "returned": int, "limit": Optional[int], "total": int, "truncated": bool, "ordering": str, "continuation": str, "next_cursor": Optional[str]}, total=False)
+ScheduledJobRunList = TypedDict("ScheduledJobRunList", {"items": List[ScheduledJobRun], "returned": int, "limit": Optional[int], "total": int, "truncated": bool, "ordering": str, "continuation": str, "next_cursor": Optional[str]}, total=False)
 ApiKeySummaryList = TypedDict("ApiKeySummaryList", {"items": List[ApiKeySummary], "returned": int, "limit": Optional[int], "total": int, "truncated": bool, "ordering": str, "continuation": str, "next_cursor": Optional[str]}, total=False)
 WebhookDeliveryList = TypedDict("WebhookDeliveryList", {"items": List[WebhookDelivery], "returned": int, "limit": Optional[int], "total": int, "truncated": bool, "ordering": str, "continuation": str, "next_cursor": Optional[str]}, total=False)
 ServiceGrantList = TypedDict("ServiceGrantList", {"items": List[ServiceGrant], "returned": int, "limit": Optional[int], "total": int, "truncated": bool, "ordering": str, "continuation": str, "next_cursor": Optional[str]}, total=False)
@@ -1611,4 +1689,4 @@ AgentLayerList = TypedDict("AgentLayerList", {"items": List[AgentLayer], "return
 AgentLayerVersionList = TypedDict("AgentLayerVersionList", {"items": List[AgentLayerVersion], "returned": int, "limit": Optional[int], "total": int, "truncated": bool, "ordering": str, "continuation": str, "next_cursor": Optional[str]}, total=False)
 AgentCompositionList = TypedDict("AgentCompositionList", {"items": List[AgentComposition], "returned": int, "limit": Optional[int], "total": int, "truncated": bool, "ordering": str, "continuation": str, "next_cursor": Optional[str]}, total=False)
 
-__all__ = ["Health", "HealthLive", "HealthCheck", "HealthReady", "CapabilityCatalogCounts", "CapabilityCatalog", "Capability", "Agent", "AgentSaved", "AgentVersion", "AgentStats", "AgentMemory", "RuntimeTool", "RunResult", "RunSummary", "Run", "CancelResult", "RunTrace", "BrainContextFact", "BrainContext", "RunEvent", "ArtifactSummary", "Artifact", "ArtifactContent", "Project", "Approval", "ApprovalDetail", "ApprovalStatus", "Policy", "ApprovalRule", "Consent", "ComplianceReport", "OrgMemoryEntry", "MyAgentMemory", "MemoryActionResult", "McpServer", "McpServerList", "A2uiCatalogComponent", "A2uiCatalogAction", "A2uiCatalogFunction", "A2uiCatalog", "Webhook", "WebhookCreated", "DomainEvent", "Workflow", "WorkflowList", "WorkflowCreated", "WorkflowDefinitionCanary", "WorkflowDefinition", "WorkflowUpdated", "WorkflowRunStarted", "WorkflowRunSummary", "WorkflowRunList", "WorkflowRunHumanTask", "WorkflowRun", "WorkflowRunCancelResult", "Department", "BrainContextEntry", "BrainContextResolutionScope", "BrainContextResolutionWithheldScope", "BrainContextResolutionContradiction", "BrainContextResolutionOmitted", "BrainContextResolutionMetadata", "BrainContextResolution", "ApiKeySummary", "WebhookSecret", "WebhookDelivery", "ServiceGrant", "CreativeNodeCategory", "CreativeNodeParams", "CreativeNode", "CreativeNodeCatalog", "CreativeGraphCompiled", "CreativeGraphImported", "CreativeGraphSummary", "CreativeGraph", "CreativeExecutionSubmitted", "CreativeExecutionSummary", "CreativeExecutionEvent", "CreativeExecutionAsset", "CreativeExecution", "CreativeExecutionCancelResult", "AdapterPromotionReport", "AdapterPromotion", "CanaryRollback", "WorkflowValidationKind", "WorkflowValidationProblem", "WorkflowValidation", "WorkflowVersionPublished", "WorkflowVersionSummary", "WorkflowActivation", "WorkflowVersionList", "WorkflowVersion", "WorkflowVersionActivated", "McpTool", "McpToolDiscovery", "McpToolCallResultCitation", "McpToolCallResultDocumentPageImage", "McpToolCallResult", "ModelConfig", "AdapterSummaryLatestEval", "AdapterSummaryLatestRedteam", "AdapterSummary", "AdapterList", "Adapter", "AdapterEvaluation", "AdapterEvaluationStatus", "AdapterGate", "AdapterGates", "TrainingJob", "ReleasePipeline", "PublishStarted", "ActionCheck", "ActionResult", "AgentLayer", "AgentLayerVersion", "AgentComposition", "CapabilityList", "AgentList", "AgentVersionList", "JsonList", "AgentMemoryList", "RuntimeToolList", "RunSummaryList", "ArtifactSummaryList", "ProjectList", "ApprovalList", "PolicyList", "ApprovalRuleList", "OrgMemoryEntryList", "MyAgentMemoryList", "WebhookList", "DomainEventList", "ApiKeySummaryList", "WebhookDeliveryList", "ServiceGrantList", "CreativeGraphSummaryList", "CreativeExecutionSummaryList", "ModelConfigList", "AdapterEvaluationList", "TrainingJobList", "AgentLayerList", "AgentLayerVersionList", "AgentCompositionList"]
+__all__ = ["Health", "HealthLive", "HealthCheck", "HealthReady", "CapabilityCatalogCounts", "CapabilityCatalog", "Capability", "Agent", "AgentSaved", "AgentVersion", "AgentStats", "AgentMemory", "RuntimeTool", "RunResult", "RunSummary", "Run", "CancelResult", "RunTrace", "BrainContextFact", "BrainContext", "RunEvent", "ArtifactSummary", "Artifact", "ArtifactContent", "Project", "Approval", "ApprovalDetail", "ApprovalStatus", "Policy", "ApprovalRule", "Consent", "ComplianceReport", "OrgMemoryEntry", "MyAgentMemory", "MemoryActionResult", "McpServer", "McpServerList", "A2uiCatalogComponent", "A2uiCatalogAction", "A2uiCatalogFunction", "A2uiCatalog", "Webhook", "WebhookCreated", "DomainEvent", "Workflow", "WorkflowList", "WorkflowCreated", "WorkflowDefinitionCanary", "WorkflowDefinition", "WorkflowUpdated", "WorkflowRunStarted", "WorkflowRunSummary", "WorkflowRunList", "WorkflowRunHumanTask", "WorkflowRun", "WorkflowRunCancelResult", "Department", "ScheduledJobSummary", "ScheduledJob", "ScheduledJobCreated", "ScheduledJobRun", "BrainContextEntry", "BrainContextResolutionScope", "BrainContextResolutionWithheldScope", "BrainContextResolutionContradiction", "BrainContextResolutionOmitted", "BrainContextResolutionMetadata", "BrainContextResolution", "ApiKeySummary", "WebhookSecret", "WebhookDelivery", "ServiceGrant", "CreativeNodeCategory", "CreativeNodeParams", "CreativeNode", "CreativeNodeCatalog", "CreativeGraphCompiled", "CreativeGraphImported", "CreativeGraphSummary", "CreativeGraph", "CreativeExecutionSubmitted", "CreativeExecutionSummary", "CreativeExecutionEvent", "CreativeExecutionAsset", "CreativeExecution", "CreativeExecutionCancelResult", "AdapterPromotionReport", "AdapterPromotion", "CanaryRollback", "WorkflowValidationKind", "WorkflowValidationProblem", "WorkflowValidation", "WorkflowVersionPublished", "WorkflowVersionSummary", "WorkflowActivation", "WorkflowVersionList", "WorkflowVersion", "WorkflowVersionActivated", "McpTool", "McpToolDiscovery", "McpToolCallResultCitation", "McpToolCallResultDocumentPageImage", "McpToolCallResult", "ModelConfig", "AdapterSummaryLatestEval", "AdapterSummaryLatestRedteam", "AdapterSummary", "AdapterList", "Adapter", "AdapterEvaluation", "AdapterEvaluationStatus", "AdapterGate", "AdapterGates", "TrainingJob", "ReleasePipeline", "PublishStarted", "ActionCheck", "ActionResult", "AgentLayer", "AgentLayerVersion", "AgentComposition", "CapabilityList", "AgentList", "AgentVersionList", "JsonList", "AgentMemoryList", "RuntimeToolList", "RunSummaryList", "ArtifactSummaryList", "ProjectList", "ApprovalList", "PolicyList", "ApprovalRuleList", "OrgMemoryEntryList", "MyAgentMemoryList", "WebhookList", "DomainEventList", "DepartmentList", "ScheduledJobSummaryList", "ScheduledJobRunList", "ApiKeySummaryList", "WebhookDeliveryList", "ServiceGrantList", "CreativeGraphSummaryList", "CreativeExecutionSummaryList", "ModelConfigList", "AdapterEvaluationList", "TrainingJobList", "AgentLayerList", "AgentLayerVersionList", "AgentCompositionList"]

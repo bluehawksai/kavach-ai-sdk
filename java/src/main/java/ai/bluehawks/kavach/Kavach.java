@@ -36,7 +36,7 @@ import java.util.function.Supplier;
  * }</pre>
  */
 public final class Kavach {
-    public static final String VERSION = "0.3.1";
+    public static final String VERSION = "0.4.0";
     public static final String DEFAULT_BASE_URL = "https://api.bluehawks.ai/api/v1";
     static final ObjectMapper JSON = new ObjectMapper();
     private static final Set<Integer> RETRY_STATUS = Set.of(429, 502, 503, 504);
@@ -431,7 +431,7 @@ public final class Kavach {
                         if ("published".equals(v.path("status").asText())) { archV = v; break; }
             if (archV == null) throw new KavachException("no published archetype " + archetype, null, "unknown_archetype", null, null);
             JsonNode archTools = archV.path("contributes").path("tools").path("allow");
-            String key = "org:" + agent.organizationId;
+            String key = "org:" + agent.projectId;
             JsonNode layer = null;
             for (JsonNode l : Kavach.this.get("/agent-layers", Map.of("layer_kind", "organization", "include_factory", "false")).path("items"))
                 if (key.equals(l.path("layer_key").asText())) layer = l;
@@ -773,6 +773,7 @@ public final class Kavach {
     public Workflows workflows() { return new Workflows(); }
     public WorkflowRuns workflowRuns() { return new WorkflowRuns(); }
     public Departments departments() { return new Departments(); }
+    public Schedules schedules() { return new Schedules(); }
     public Brain brain() { return new Brain(); }
     public ApiKeys apiKeys() { return new ApiKeys(); }
     public ServiceGrants serviceGrants() { return new ServiceGrants(); }
@@ -945,9 +946,26 @@ public final class Kavach {
     }
 
     public final class Departments {
-        public List<Models.Department> list(boolean includeArchived) {
-            return Models.array(Kavach.this.get("/departments", includeArchived ? Map.of("include_archived", "true") : Map.of()), Models.Department.class);
+        /** The organisation's departments, a page at a time ({@code nextCursor}). */
+        public Models.ListEnvelope<Models.Department> list(boolean includeArchived) { return list(includeArchived, null, null); }
+        public Models.ListEnvelope<Models.Department> list(boolean includeArchived, Integer limit, String cursor) {
+            Map<String, Object> q = cursor(limit, cursor);
+            if (includeArchived) q.put("include_archived", "true");
+            return Models.list(Kavach.this.get("/departments", q), Models.Department.class);
         }
+    }
+
+    /** Scheduled jobs: cron triggers for an agent or a workflow. Writes are org admin. */
+    public final class Schedules {
+        public Models.ListEnvelope<Models.ScheduledJobSummary> list(String projectId) {
+            return Models.list(Kavach.this.get("/schedules", projectId == null ? Map.of() : Map.of("project_id", projectId)), Models.ScheduledJobSummary.class);
+        }
+        public Models.ScheduledJob get(String id) { return Models.as(Kavach.this.get("/schedules/" + enc(id)), Models.ScheduledJob.class); }
+        public Models.ScheduledJobCreated create(Object body, String idempotencyKey) { return Models.as(post("/schedules", body, idempotencyKey), Models.ScheduledJobCreated.class); }
+        /** Change name, cron_expression or is_active. */
+        public Models.ScheduledJob update(String id, Object body) { return Models.as(request("PATCH", "/schedules/" + enc(id), null, body, null), Models.ScheduledJob.class); }
+        public void delete(String id) { request("DELETE", "/schedules/" + enc(id), null, null, null); }
+        public Models.ListEnvelope<Models.ScheduledJobRun> listRuns(String id) { return Models.list(Kavach.this.get("/schedules/" + enc(id) + "/runs"), Models.ScheduledJobRun.class); }
     }
 
     public final class Brain {

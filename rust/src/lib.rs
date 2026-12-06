@@ -432,10 +432,25 @@ impl Kavach {
     }
 
     // ── organisation ─────────────────────────────────────────────────────
-    pub async fn list_departments(&self, include_archived: bool) -> Result<Vec<Department>> {
-        let q = if include_archived { vec![("include_archived", "true".to_owned())] } else { vec![] };
-        self.request(Method::GET, "/departments", &q, None, None).await.and_then(de)
+    /// The organisation's departments, a page at a time (`next_cursor`).
+    pub async fn list_departments(&self, include_archived: bool, page: &CursorPage) -> Result<ListEnvelope<Department>> {
+        let mut q = page.query();
+        if include_archived { q.push(("include_archived", "true".to_owned())); }
+        self.list("/departments", &q).await
     }
+
+    // ── scheduled jobs (writes are org admin) ────────────────────────────
+    /// Scheduled jobs; `project_id` narrows to one project.
+    pub async fn list_schedules(&self, project_id: Option<&str>) -> Result<ListEnvelope<ScheduledJobSummary>> {
+        let q: Vec<(&str, String)> = project_id.map(|p| vec![("project_id", p.to_owned())]).unwrap_or_default();
+        self.list("/schedules", &q).await
+    }
+    pub async fn get_schedule(&self, id: &str) -> Result<ScheduledJob> { self.get(&format!("/schedules/{}", enc(id))).await.and_then(de) }
+    pub async fn create_schedule(&self, body: &Value, idempotency_key: Option<&str>) -> Result<ScheduledJobCreated> { self.post("/schedules", body, idempotency_key).await.and_then(de) }
+    /// Change `name`, `cron_expression` or `is_active`.
+    pub async fn update_schedule(&self, id: &str, body: &Value) -> Result<ScheduledJob> { self.request(Method::PATCH, &format!("/schedules/{}", enc(id)), &[], Some(body), None).await.and_then(de) }
+    pub async fn delete_schedule(&self, id: &str) -> Result<()> { self.request(Method::DELETE, &format!("/schedules/{}", enc(id)), &[], None, None).await.map(|_| ()) }
+    pub async fn list_schedule_runs(&self, id: &str) -> Result<ListEnvelope<ScheduledJobRun>> { self.list(&format!("/schedules/{}/runs", enc(id)), &[]).await }
     /// The Brain context the resolver would give. Filters: `user_id`, `project_id`, `agent_id`, `q`,
     /// `purpose` (another person's or agent's context needs an org admin).
     pub async fn brain_context(&self, filters: &[(&str, String)]) -> Result<BrainContextResolution> { self.request(Method::GET, "/brain-context", filters, None, None).await.and_then(de) }
@@ -614,7 +629,7 @@ impl Kavach {
     pub async fn list_agent_compositions(&self, filters: &[(&str, String)]) -> Result<ListEnvelope<AgentComposition>> { self.list("/agent-compositions", filters).await }
     pub async fn get_agent_composition(&self, id: &str) -> Result<AgentComposition> { self.get(&format!("/agent-compositions/{}", enc(id))).await.and_then(de) }
     /// Build the agent's composition as the Studio's "Compose and evaluate" does: `archetype` (a layer_key from
-    /// `list_agent_layers(&[("layer_kind", "archetype".into())])`) under the organisation layer `org:<org id>`, whose
+    /// `list_agent_layers(&[("layer_kind", "archetype".into())])`) under the organisation layer `org:<project id>`, whose
     /// version carries the agent's identity, `instructions` and `tools` (narrowing the archetype's; none means no tools, as in the Studio).
     /// Keyed `agent-<id>`, so `publish_agent` finds it. `model`, when `Some`, is recorded as the agent's model_name. Org admin.
     pub async fn compose_agent(&self, id: &str, archetype: &str, instructions: Option<&str>, model: Option<&str>, tools: Option<&[&str]>) -> Result<AgentComposition> {
@@ -631,8 +646,8 @@ impl Kavach {
         }
         let arch_v = arch_v.ok_or_else(|| Error { status: None, code: Some("unknown_archetype".into()), message: format!("no published archetype {archetype}"), body: Value::Null, request_id: None })?;
         let arch_tools = arch_v["contributes"]["tools"]["allow"].as_array().cloned().unwrap_or_default();
-        let key = format!("org:{}", agent.organization_id.clone().unwrap_or_default());
         let project = agent.project_id.clone().unwrap_or_default();
+        let key = format!("org:{project}");
         let layers: Value = self.request(Method::GET, "/agent-layers", &[("layer_kind", "organization".into()), ("include_factory", "false".into())], None, None).await?;
         let found = layers["items"].as_array().and_then(|a| a.iter().find(|l| l["layer_key"] == key.as_str()).cloned());
         let layer = match found {

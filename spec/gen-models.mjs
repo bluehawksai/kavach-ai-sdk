@@ -51,10 +51,12 @@ const NAMES = {
   "agent_layers.list": "AgentLayer", "agent_layers.create": "AgentLayer", "agent_layers.versions.list": "AgentLayerVersion",
   "agent_layers.versions.create": "AgentLayerVersion", "agent_compositions.create": "AgentComposition",
   "agent_compositions.list": "AgentComposition", "agent_compositions.get": "AgentComposition",
+  "schedules.list": "ScheduledJobSummary", "schedules.get": "ScheduledJob", "schedules.create": "ScheduledJobCreated",
+  "schedules.update": "ScheduledJob", "schedules.delete": "ScheduledJobDeleted", "schedules.runs.list": "ScheduledJobRun",
 };
 const NESTED = { McpServerListServer: "McpServer", HealthReadyCheck: "HealthCheck", WorkflowListWorkflow: "Workflow", WorkflowRunListRun: "WorkflowRunSummary", BrainContextResolutionEntrie: "BrainContextEntry",
   CreativeNodeCatalogNode: "CreativeNode", WorkflowVersionListVersion: "WorkflowVersionSummary", WorkflowVersionListActivation: "WorkflowActivation", PublishStartedPipeline: "ReleasePipeline",
-  McpToolDiscoveryTool: "McpTool", AdapterListAdapter: "AdapterSummary", AdapterGatesGate: "AdapterGate" };
+  McpToolDiscoveryTool: "McpTool", AdapterListAdapter: "AdapterSummary", AdapterGatesGate: "AdapterGate", ScheduledJobCreatedJob: "ScheduledJob" };
 const ENVELOPE = new Set(["items", "total", "returned", "limit", "truncated", "ordering", "continuation", "truncation", "next_cursor"]);
 
 const pascal = (s) => s.replace(/(^|[_\-.\s])(\w)/g, (_, __, c) => c.toUpperCase());

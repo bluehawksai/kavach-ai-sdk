@@ -266,7 +266,7 @@ def _check_21():
 
 
 def test_21_org_reads(k):
-    assert k.departments.list(include_archived=True)[0]["name"] == "People"
+    assert k.departments.list(include_archived=True)["items"][0]["name"] == "People"
     assert k.brain.context(project_id="p1", q="refunds", purpose="chat")["metadata"]["purpose"] == "chat"
     assert k.api_keys.list()["items"][0]["status"] == "active"
     _check_21()
@@ -276,7 +276,7 @@ def test_21_org_reads_async():
     async def go():
         httpx.post(f"{BASE}/__reset")
         async with AsyncKavach("bsk_test", base_url=f"{BASE}/api/v1") as a:
-            assert (await a.departments.list(include_archived=True))[0]["name"] == "People"
+            assert (await a.departments.list(include_archived=True))["items"][0]["name"] == "People"
             assert (await a.brain.context(project_id="p1", q="refunds", purpose="chat"))["metadata"]["purpose"] == "chat"
             assert (await a.api_keys.list())["items"][0]["status"] == "active"
         _check_21()
@@ -630,7 +630,7 @@ def test_35_agent_handle(k):
 def test_36_layers_and_compositions(k):
     httpx.post(f"{BASE}/__reset")
     assert k.agent_layers.list(layer_kind="archetype")["items"][0]["layer_key"] == "enterprise-research"
-    assert k.agent_layers.create(layer_kind="organization", layer_key="org:o1", display_name="Org", project_id="p1")["id"] == "L1"
+    assert k.agent_layers.create(layer_kind="organization", layer_key="org:p1", display_name="Org", project_id="p1")["id"] == "L1"
     v = k.agent_layers.versions.create("L1", semver="1.0.0", contributes={})
     assert (v["semver"], v["status"]) == ("1.0.0", "draft")
     assert len(k.agent_layers.versions.list("L1")["items"]) == 1
@@ -642,20 +642,20 @@ def test_36_layers_and_compositions(k):
     l = log()
     assert l[0]["query"] == "?layer_kind=archetype"
     assert (l[1]["method"], l[1]["path"], l[1]["body"]) == ("POST", "/api/v1/agent-layers",
-        {"layer_kind": "organization", "layer_key": "org:o1", "display_name": "Org", "project_id": "p1"})
+        {"layer_kind": "organization", "layer_key": "org:p1", "display_name": "Org", "project_id": "p1"})
     assert l[4]["body"] == {"composition_key": "agent-a2", "project_id": "p1", "layers": layers}
 
 
 COMP = {"composition_key": "agent-a2", "project_id": "p1", "layers": [
     {"layer_kind": "archetype", "layer_key": "enterprise-research", "semver": "1.2.0"},
-    {"layer_kind": "organization", "layer_key": "org:o1", "semver": "1.0.0"}]}
+    {"layer_kind": "organization", "layer_key": "org:p1", "semver": "1.0.0"}]}
 SECTIONS = [{"name": "identity", "content": "You are Bot."}, {"name": "instructions", "content": "Be brief."}]
 
 
 def _check_compose_log(first, second):
     assert next(x for x in first if x["method"] == "PUT")["body"] == {"model_name": "m1"}
     layer = next(x for x in first if x["method"] == "POST" and x["path"] == "/api/v1/agent-layers")["body"]
-    assert (layer["layer_kind"], layer["layer_key"], layer["project_id"]) == ("organization", "org:o1", "p1")
+    assert (layer["layer_kind"], layer["layer_key"], layer["project_id"]) == ("organization", "org:p1", "p1")
     ver = next(x for x in first if x["method"] == "POST" and x["path"] == "/api/v1/agent-layers/L1/versions")["body"]
     assert ver == {"semver": "1.0.0", "contributes": {"prompt_sections": SECTIONS, "tools": {"deny": ["web_search", "read_document"]}}}
     assert next(x for x in first if x["path"] == "/api/v1/agent-compositions")["body"] == COMP
@@ -682,3 +682,19 @@ def test_37_compose_async():
             _check_compose_log(l[:n], l[n:])
     httpx.post(f"{BASE}/__reset")
     asyncio.run(go())
+
+
+def test_38_schedules(k):
+    httpx.post(f"{BASE}/__reset")
+    assert k.schedules.list(project_id="p1")["items"][0]["agent_name"] == "Bot"
+    body = {"name": "Nightly", "cron_expression": "0 2 * * *", "project_id": "p1"}
+    assert k.schedules.create(body)["id"] == "j1"
+    assert k.schedules.get("j1")["cron_expression"] == "0 2 * * *"
+    assert k.schedules.update("j1", {"is_active": False})["is_active"] is False
+    assert k.schedules.runs.list("j1")["items"][0]["status"] == "completed"
+    k.schedules.delete("j1")
+    l = log()
+    assert l[0]["query"] == "?project_id=p1"
+    assert (l[1]["method"], l[1]["path"], l[1]["body"]) == ("POST", "/api/v1/schedules", body)
+    assert (l[3]["method"], l[3]["path"], l[3]["body"]) == ("PATCH", "/api/v1/schedules/j1", {"is_active": False})
+    assert (l[5]["method"], l[5]["path"]) == ("DELETE", "/api/v1/schedules/j1")

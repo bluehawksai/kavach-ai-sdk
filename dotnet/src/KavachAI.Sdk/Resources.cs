@@ -19,6 +19,7 @@ public sealed partial class KavachClient
     public WorkflowsResource Workflows => new(this);
     public WorkflowRunsResource WorkflowRuns => new(this);
     public DepartmentsResource Departments => new(this);
+    public SchedulesResource Schedules => new(this);
     public BrainResource Brain => new(this);
     public ApiKeysResource ApiKeys => new(this);
     public ServiceGrantsResource ServiceGrants => new(this);
@@ -123,7 +124,7 @@ public sealed class AgentsResource(KavachClient c)
                 .FirstOrDefault(v => KavachException.Str(v?["status"]) == "published");
         if (archV is null) throw new KavachException($"no published archetype {archetype}", null, "unknown_archetype", null);
         var archTools = archV["contributes"]?["tools"]?["allow"] as JsonArray;
-        var key = $"org:{agent.OrganizationId}";
+        var key = $"org:{agent.ProjectId}";
         var layers = await c.GetAsync("/agent-layers", ct, new Dictionary<string, object?> { ["layer_kind"] = "organization", ["include_factory"] = "false" }).ConfigureAwait(false);
         var layer = (layers["items"] as JsonArray ?? []).FirstOrDefault(l => KavachException.Str(l?["layer_key"]) == key)
             ?? await c.PostAsync("/agent-layers", new JsonObject
@@ -368,8 +369,28 @@ public sealed class WorkflowRunsResource(KavachClient c)
 
 public sealed class DepartmentsResource(KavachClient c)
 {
-    public Task<List<Department>> ListAsync(bool includeArchived = false, CancellationToken ct = default) =>
-        c.GetAsync("/departments", ct, includeArchived ? new Dictionary<string, object?> { ["include_archived"] = "true" } : null).As<List<Department>>();
+    /// <summary>The organisation's departments, a page at a time (<c>NextCursor</c>).</summary>
+    public Task<ListEnvelope<Department>> ListAsync(bool includeArchived = false, int? limit = null, string? cursor = null, CancellationToken ct = default)
+    {
+        var q = KavachClient.Cursor(limit, cursor);
+        if (includeArchived) q["include_archived"] = "true";
+        return c.GetAsync("/departments", ct, q).As<ListEnvelope<Department>>();
+    }
+}
+
+/// <summary>Scheduled jobs: cron triggers for an agent or a workflow. Writes are org admin.</summary>
+public sealed class SchedulesResource(KavachClient c)
+{
+    public Task<ListEnvelope<ScheduledJobSummary>> ListAsync(string? projectId = null, CancellationToken ct = default) =>
+        c.GetAsync("/schedules", ct, new Dictionary<string, object?> { ["project_id"] = projectId }).As<ListEnvelope<ScheduledJobSummary>>();
+    public Task<ScheduledJob> GetAsync(string id, CancellationToken ct = default) => c.GetAsync($"/schedules/{KavachClient.E(id)}", ct).As<ScheduledJob>();
+    public Task<ScheduledJobCreated> CreateAsync(object body, string? idempotencyKey = null, CancellationToken ct = default) => c.PostAsync("/schedules", body, idempotencyKey, ct).As<ScheduledJobCreated>();
+    /// <summary>Change name, cron_expression or is_active.</summary>
+    public Task<ScheduledJob> UpdateAsync(string id, object body, CancellationToken ct = default) =>
+        c.RequestAsync(HttpMethod.Patch, $"/schedules/{KavachClient.E(id)}", null, body, null, ct).As<ScheduledJob>();
+    public async Task DeleteAsync(string id, CancellationToken ct = default) =>
+        await c.RequestAsync(HttpMethod.Delete, $"/schedules/{KavachClient.E(id)}", null, null, null, ct).ConfigureAwait(false);
+    public Task<ListEnvelope<ScheduledJobRun>> ListRunsAsync(string id, CancellationToken ct = default) => c.GetAsync($"/schedules/{KavachClient.E(id)}/runs", ct).As<ListEnvelope<ScheduledJobRun>>();
 }
 
 public sealed class BrainResource(KavachClient c)

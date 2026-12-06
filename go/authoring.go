@@ -91,7 +91,7 @@ type ComposeOptions struct {
 }
 
 // Compose builds the agent's composition as the Studio's "Compose and evaluate" does: the archetype
-// under the organisation layer "org:<org id>", whose version carries the agent's identity, the
+// under the organisation layer "org:<project id>", whose version carries the agent's identity, the
 // instructions and the optional tool narrowing. It is keyed "agent-<id>", so Publish finds it. Org admin.
 func (s *AgentsService) Compose(ctx context.Context, id string, o ComposeOptions) (*AgentComposition, error) {
 	agent, err := s.Get(ctx, id)
@@ -133,8 +133,8 @@ func (s *AgentsService) Compose(ctx context.Context, id string, o ComposeOptions
 			archTools, _ = t["allow"].([]any)
 		}
 	}
-	key := "org:" + deref(agent.OrganizationID)
 	project := deref(agent.ProjectID)
+	key := "org:" + project
 	layers, err := s.c.AgentLayers.List(ctx, "organization", false)
 	if err != nil {
 		return nil, err

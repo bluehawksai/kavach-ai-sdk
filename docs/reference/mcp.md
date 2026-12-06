@@ -54,7 +54,7 @@ Call one tool of an approved MCP server through the canonical mcp_call tool and 
 - Auth: API key
 - Parameters: `server_id` (path, required)
 - Request body: object: `project_id`, `tool_name`, `schema_digest`, `arguments`
-- Response 200: object: `content`, `structured_content`, `citation`, `document_page_image`, `untrusted_instructions_detected`, `notice`
+- Response 200: object: `content`, `structured_content`, `citation`, `document_page_image`, `untrusted_instructions_detected`, `notice`, `run_id`, `trace_id`
 - Errors: `Error` envelope (see [errors](../concepts/errors.md))
 
 | Language | Call |

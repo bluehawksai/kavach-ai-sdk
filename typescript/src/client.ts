@@ -4,7 +4,7 @@ import type * as M from "./models.js";
 import { ApiKeyCredential, type CredentialProvider, newTraceparent } from "./auth.js";
 import type { CursorQuery, Json, ListEnvelope, RunEvent, RunRequest, RunResult } from "./types.js";
 
-export const VERSION = "0.3.1";
+export const VERSION = "0.4.0";
 const DEFAULT_BASE_URL = "https://api.bluehawks.ai/api/v1";
 const RETRY_STATUS = new Set([429, 502, 503, 504]);
 const TERMINAL = new Set(["run.completed", "run.failed", "run.cancelled", "run.approval.required"]);
@@ -119,7 +119,7 @@ export class Kavach {
     },
     /**
      * Build the agent's composition the way the Studio's "Compose and evaluate" does: the archetype
-     * (`agentLayers.list({ layer_kind: "archetype" })`) under the organisation layer `org:<org id>`, whose
+     * (`agentLayers.list({ layer_kind: "archetype" })`) under the organisation layer `org:<project id>`, whose
      * version carries the agent's identity, `instructions` and `tools` (narrowing the archetype's; none given means no tools, as in the Studio).
      * Keyed `agent-<id>`, so `publish` finds it. `model` is recorded as the agent's model_name. Org admin.
      */
@@ -132,7 +132,7 @@ export class Kavach {
       const archVersion = arch && (await this.agentLayers.versions.list(String(arch.id))).items.find((v) => v.status === "published");
       if (!archVersion) throw new KavachError(`no published archetype "${opts.archetype}"`, undefined, "unknown_archetype", null);
       const archTools = (((archVersion.contributes as Json | undefined)?.tools as Json | undefined)?.allow ?? []) as string[];
-      const key = `org:${org}`;
+      const key = `org:${projectId}`;
       const layer = (await this.agentLayers.list({ layer_kind: "organization", include_factory: false })).items.find((l) => l.layer_key === key)
         ?? (await this.agentLayers.create({ layer_kind: "organization", layer_key: key, display_name: "Organisation overlay",
           description: "Organisation-owned configuration layer; each agent composition pins one version", project_id: projectId }));
@@ -452,7 +452,20 @@ export class Kavach {
   };
 
   readonly departments = {
-    list: (q: { include_archived?: boolean } = {}) => this.get<M.Department[]>("/departments", q),
+    /** The organisation's departments, a page at a time (`next_cursor`). */
+    list: (q: CursorQuery & { include_archived?: boolean } = {}) => this.get<ListEnvelope<M.Department>>("/departments", q),
+  };
+
+  /** Scheduled jobs: cron triggers for an agent or a workflow. Writes are org admin. */
+  readonly schedules = {
+    list: (q: { project_id?: string } = {}) => this.get<ListEnvelope<M.ScheduledJobSummary>>("/schedules", q),
+    get: (jobId: string) => this.get<M.ScheduledJob>(`/schedules/${enc(jobId)}`),
+    create: (body: Json, opts: { idempotencyKey?: string } = {}) =>
+      this.post<M.ScheduledJobCreated>("/schedules", body, opts.idempotencyKey),
+    /** Change name, cron_expression or is_active. */
+    update: (jobId: string, body: Json) => this.request<M.ScheduledJob>("PATCH", `/schedules/${enc(jobId)}`, { body }),
+    delete: async (jobId: string): Promise<void> => { await this.request("DELETE", `/schedules/${enc(jobId)}`); },
+    runs: { list: (jobId: string) => this.get<ListEnvelope<M.ScheduledJobRun>>(`/schedules/${enc(jobId)}/runs`) },
   };
 
   readonly brain = {

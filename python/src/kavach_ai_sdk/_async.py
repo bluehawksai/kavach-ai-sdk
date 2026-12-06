@@ -161,7 +161,7 @@ class _AsyncAgents(c._Agents):
         archs = (await self._c.agent_layers.list(layer_kind="archetype"))["items"]  # type: ignore[index]
         arch = next((l for l in archs if l.get("layer_key") == archetype), None)
         arch_v = c._published((await self._c.agent_layers.versions.list(arch["id"]))["items"] if arch else [], archetype)  # type: ignore[index]
-        key = f"org:{agent['organization_id']}"
+        key = f"org:{agent['project_id']}"
         layers = (await self._c.agent_layers.list(layer_kind="organization", include_factory=False))["items"]  # type: ignore[index]
         layer = next((l for l in layers if l.get("layer_key") == key), None) \
             or await self._c.agent_layers.create(**c._org_layer(key, agent))  # type: ignore[misc]

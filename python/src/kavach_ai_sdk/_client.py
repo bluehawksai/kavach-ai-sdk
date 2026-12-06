@@ -15,7 +15,7 @@ from . import models as m
 from .auth import ApiKeyCredential, CredentialProvider, new_traceparent
 from .errors import ApprovalRequiredError, ConnectionError, KavachError, NotFoundError, PermissionDeniedError, error_from
 
-VERSION = "0.3.1"
+VERSION = "0.4.0"
 DEFAULT_BASE_URL = "https://api.bluehawks.ai/api/v1"
 _RETRY_STATUS = {429, 502, 503, 504}
 _STREAM_END = {"run.completed", "run.failed", "run.cancelled", "run.approval.required"}
@@ -76,6 +76,7 @@ class Kavach:
         self.workflows = _Workflows(self)
         self.workflow_runs = _WorkflowRuns(self)
         self.departments = _Departments(self)
+        self.schedules = _Schedules(self)
         self.brain = _Brain(self)
         self.api_keys = _ApiKeys(self)
         self.service_grants = _ServiceGrants(self)
@@ -402,7 +403,7 @@ class _Agents(_Res):
     def compose(self, agent_id: str, *, archetype: str, instructions: Optional[str] = None,
                 model: Optional[str] = None, tools: Optional[List[str]] = None) -> m.AgentComposition:
         """Build the agent's composition as the Studio's "Compose and evaluate" does: the archetype
-        (``agent_layers.list(layer_kind="archetype")``) under the organisation layer ``org:<org id>``, whose
+        (``agent_layers.list(layer_kind="archetype")``) under the organisation layer ``org:<project id>``, whose
         version carries the agent's identity, ``instructions`` and ``tools`` (narrowing the
         archetype's; none means no tools, as in the Studio). Keyed ``agent-<id>``, so ``publish`` finds it. ``model`` is recorded as the agent's
         model_name. Org admin."""
@@ -411,7 +412,7 @@ class _Agents(_Res):
             self.update(agent_id, {"model_name": model})
         arch = next((l for l in self._c.agent_layers.list(layer_kind="archetype")["items"] if l.get("layer_key") == archetype), None)
         arch_v = _published(self._c.agent_layers.versions.list(arch["id"])["items"] if arch else [], archetype)
-        key = f"org:{agent['organization_id']}"
+        key = f"org:{agent['project_id']}"
         layer = next((l for l in self._c.agent_layers.list(layer_kind="organization", include_factory=False)["items"]
                       if l.get("layer_key") == key), None) or self._c.agent_layers.create(**_org_layer(key, agent))
         want = _contributes(agent, instructions, tools, arch_v)
@@ -901,8 +902,38 @@ class _WorkflowRuns(_Res):
 
 
 class _Departments(_Res):
-    def list(self, *, include_archived: Optional[bool] = None) -> List[m.Department]:
-        return self._c._get("/departments", include_archived=None if include_archived is None else str(include_archived).lower())
+    def list(self, *, include_archived: Optional[bool] = None, limit: Optional[int] = None,
+             cursor: Optional[str] = None) -> m.DepartmentList:
+        """The organisation's departments, a page at a time (``next_cursor``)."""
+        return self._c._get("/departments", include_archived=None if include_archived is None else str(include_archived).lower(),
+                            limit=limit, cursor=cursor)
+
+
+class _ScheduleRuns(_Res):
+    def list(self, job_id: str) -> m.ScheduledJobRunList:
+        return self._c._get(f"/schedules/{_q(job_id)}/runs")
+
+
+class _Schedules(_Res):
+    """Scheduled jobs: cron triggers for an agent or a workflow. Writes are org admin."""
+    def __init__(self, c: Kavach):
+        super().__init__(c)
+        self.runs = _ScheduleRuns(c)
+
+    def list(self, *, project_id: Optional[str] = None) -> m.ScheduledJobSummaryList:
+        return self._c._get("/schedules", project_id=project_id)
+
+    def get(self, job_id: str) -> m.ScheduledJob: return self._c._get(f"/schedules/{_q(job_id)}")
+
+    def create(self, body: Json, *, idempotency_key: Optional[str] = None) -> m.ScheduledJobCreated:
+        return self._c._post("/schedules", body, idempotency_key)
+
+    def update(self, job_id: str, body: Json) -> m.ScheduledJob:
+        """Change ``name``, ``cron_expression`` or ``is_active``."""
+        return self._c.request("PATCH", f"/schedules/{_q(job_id)}", json_body=body)
+
+    def delete(self, job_id: str) -> Any:
+        return self._c.request("DELETE", f"/schedules/{_q(job_id)}")
 
 
 class _Brain(_Res):

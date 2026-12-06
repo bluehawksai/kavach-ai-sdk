@@ -1085,6 +1085,91 @@ public sealed class Department
     [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
 }
 
+/// <summary>a `scheduled_jobs` row (to_jsonb); columns from the migrations</summary>
+public sealed class ScheduledJobSummary
+{
+    [JsonPropertyName("id")] public string? Id { get; set; }
+    [JsonPropertyName("organization_id")] public string? OrganizationId { get; set; }
+    [JsonPropertyName("project_id")] public string? ProjectId { get; set; }
+    [JsonPropertyName("created_by")] public string? CreatedBy { get; set; }
+    [JsonPropertyName("name")] public string? Name { get; set; }
+    [JsonPropertyName("job_type")] public string? JobType { get; set; }
+    [JsonPropertyName("cron_expression")] public string? CronExpression { get; set; }
+    [JsonPropertyName("timezone")] public string? Timezone { get; set; }
+    [JsonPropertyName("is_active")] public bool? IsActive { get; set; }
+    [JsonPropertyName("agent_id")] public string? AgentId { get; set; }
+    [JsonPropertyName("workflow_id")] public string? WorkflowId { get; set; }
+    [JsonPropertyName("next_run_at")] public string? NextRunAt { get; set; }
+    [JsonPropertyName("last_run_at")] public string? LastRunAt { get; set; }
+    [JsonPropertyName("created_at")] public string? CreatedAt { get; set; }
+    [JsonPropertyName("updated_at")] public string? UpdatedAt { get; set; }
+    [JsonPropertyName("created_by_name")] public string? CreatedByName { get; set; }
+    [JsonPropertyName("workflow_name")] public string? WorkflowName { get; set; }
+    [JsonPropertyName("agent_name")] public string? AgentName { get; set; }
+    [JsonPropertyName("last_status")] public string? LastStatus { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>a `scheduled_jobs` row (to_jsonb); columns from the migrations</summary>
+public sealed class ScheduledJob
+{
+    [JsonPropertyName("id")] public string? Id { get; set; }
+    [JsonPropertyName("organization_id")] public string? OrganizationId { get; set; }
+    [JsonPropertyName("project_id")] public string? ProjectId { get; set; }
+    [JsonPropertyName("created_by")] public string? CreatedBy { get; set; }
+    [JsonPropertyName("name")] public string? Name { get; set; }
+    [JsonPropertyName("job_type")] public string? JobType { get; set; }
+    [JsonPropertyName("cron_expression")] public string? CronExpression { get; set; }
+    [JsonPropertyName("timezone")] public string? Timezone { get; set; }
+    [JsonPropertyName("is_active")] public bool? IsActive { get; set; }
+    [JsonPropertyName("agent_id")] public string? AgentId { get; set; }
+    [JsonPropertyName("workflow_id")] public string? WorkflowId { get; set; }
+    [JsonPropertyName("next_run_at")] public string? NextRunAt { get; set; }
+    [JsonPropertyName("last_run_at")] public string? LastRunAt { get; set; }
+    [JsonPropertyName("created_at")] public string? CreatedAt { get; set; }
+    [JsonPropertyName("updated_at")] public string? UpdatedAt { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>the created job; when no scheduler runs in the deployment, {job, is_active:false, note} instead</summary>
+public sealed class ScheduledJobCreated
+{
+    [JsonPropertyName("id")] public string? Id { get; set; }
+    [JsonPropertyName("organization_id")] public string? OrganizationId { get; set; }
+    [JsonPropertyName("project_id")] public string? ProjectId { get; set; }
+    [JsonPropertyName("created_by")] public string? CreatedBy { get; set; }
+    [JsonPropertyName("name")] public string? Name { get; set; }
+    [JsonPropertyName("job_type")] public string? JobType { get; set; }
+    [JsonPropertyName("cron_expression")] public string? CronExpression { get; set; }
+    [JsonPropertyName("timezone")] public string? Timezone { get; set; }
+    [JsonPropertyName("is_active")] public bool? IsActive { get; set; }
+    [JsonPropertyName("agent_id")] public string? AgentId { get; set; }
+    [JsonPropertyName("workflow_id")] public string? WorkflowId { get; set; }
+    [JsonPropertyName("next_run_at")] public string? NextRunAt { get; set; }
+    [JsonPropertyName("last_run_at")] public string? LastRunAt { get; set; }
+    [JsonPropertyName("created_at")] public string? CreatedAt { get; set; }
+    [JsonPropertyName("updated_at")] public string? UpdatedAt { get; set; }
+    [JsonPropertyName("job")] public ScheduledJob? Job { get; set; }
+    [JsonPropertyName("note")] public string? Note { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>a `scheduled_job_runs` row (to_jsonb)</summary>
+public sealed class ScheduledJobRun
+{
+    [JsonPropertyName("id")] public string? Id { get; set; }
+    [JsonPropertyName("job_id")] public string? JobId { get; set; }
+    [JsonPropertyName("status")] public string? Status { get; set; }
+    [JsonPropertyName("started_at")] public string? StartedAt { get; set; }
+    [JsonPropertyName("completed_at")] public string? CompletedAt { get; set; }
+    [JsonPropertyName("error")] public string? Error { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
 /// <summary>BrainContextEntry (see openapi.json)</summary>
 public sealed class BrainContextEntry
 {
@@ -1656,6 +1741,8 @@ public sealed class McpToolCallResult
     [JsonPropertyName("document_page_image")] public McpToolCallResultDocumentPageImage? DocumentPageImage { get; set; }
     [JsonPropertyName("untrusted_instructions_detected")] public List<JsonElement>? UntrustedInstructionsDetected { get; set; }
     [JsonPropertyName("notice")] public string? Notice { get; set; }
+    [JsonPropertyName("run_id")] public string? RunId { get; set; }
+    [JsonPropertyName("trace_id")] public string? TraceId { get; set; }
     /// <summary>Fields the server sent that this model does not name.</summary>
     [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
 }

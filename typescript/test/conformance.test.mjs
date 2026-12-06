@@ -158,7 +158,7 @@ test("20 workflows", async () => {
 });
 test("21 departments, brain context, api keys", async () => {
   await reset();
-  assert.equal((await k.departments.list({ include_archived: true }))[0].name, "People");
+  assert.equal((await k.departments.list({ include_archived: true })).items[0].name, "People");
   assert.equal((await k.brain.context({ project_id: "p1", q: "refunds", purpose: "chat" })).metadata.purpose, "chat");
   assert.equal((await k.apiKeys.list()).items[0].status, "active");
   const [d, b] = await log();
@@ -344,7 +344,7 @@ test("35 agent handle", async () => {
 test("36 layers and compositions", async () => {
   await reset();
   assert.equal((await k.agentLayers.list({ layer_kind: "archetype" })).items[0].layer_key, "enterprise-research");
-  const body = { layer_kind: "organization", layer_key: "org:o1", display_name: "Org", project_id: "p1" };
+  const body = { layer_kind: "organization", layer_key: "org:p1", display_name: "Org", project_id: "p1" };
   assert.equal((await k.agentLayers.create(body)).id, "L1");
   const v = await k.agentLayers.versions.create("L1", { semver: "1.0.0", contributes: {} });
   assert.deepEqual([v.semver, v.status], ["1.0.0", "draft"]);
@@ -366,16 +366,32 @@ test("37 compose", async () => {
   let lg = await log();
   assert.deepEqual(lg.find((x) => x.method === "PUT").body, { model_name: "m1" });
   const layer = lg.find((x) => x.method === "POST" && x.path === "/api/v1/agent-layers").body;
-  assert.deepEqual([layer.layer_kind, layer.layer_key, layer.project_id], ["organization", "org:o1", "p1"]);
+  assert.deepEqual([layer.layer_kind, layer.layer_key, layer.project_id], ["organization", "org:p1", "p1"]);
   const sections = [{ name: "identity", content: "You are Bot." }, { name: "instructions", content: "Be brief." }];
   assert.deepEqual(lg.find((x) => x.path === "/api/v1/agent-layers/L1/versions" && x.method === "POST").body,
     { semver: "1.0.0", contributes: { prompt_sections: sections, tools: { deny: ["web_search", "read_document"] } } });
   const comp = { composition_key: "agent-a2", project_id: "p1", layers: [{ layer_kind: "archetype", layer_key: "enterprise-research", semver: "1.2.0" },
-    { layer_kind: "organization", layer_key: "org:o1", semver: "1.0.0" }] };
+    { layer_kind: "organization", layer_key: "org:p1", semver: "1.0.0" }] };
   assert.deepEqual(lg.find((x) => x.path === "/api/v1/agent-compositions").body, comp);
   const n = lg.length;
   await k.agents.compose("a2", { archetype: "enterprise-research", instructions: "Be brief." });
   lg = (await log()).slice(n);
   assert.ok(!lg.some((x) => x.method === "PUT" || (x.method === "POST" && x.path.startsWith("/api/v1/agent-layers"))));
   assert.deepEqual(lg.find((x) => x.path === "/api/v1/agent-compositions").body, comp);
+});
+
+test("38 schedules", async () => {
+  await reset();
+  assert.equal((await k.schedules.list({ project_id: "p1" })).items[0].agent_name, "Bot");
+  const body = { name: "Nightly", cron_expression: "0 2 * * *", project_id: "p1" };
+  assert.equal((await k.schedules.create(body)).id, "j1");
+  assert.equal((await k.schedules.get("j1")).cron_expression, "0 2 * * *");
+  assert.equal((await k.schedules.update("j1", { is_active: false })).is_active, false);
+  assert.equal((await k.schedules.runs.list("j1")).items[0].status, "completed");
+  await k.schedules.delete("j1");
+  const lg = await log();
+  assert.equal(lg[0].query, "?project_id=p1");
+  assert.deepEqual([lg[1].method, lg[1].path, lg[1].body], ["POST", "/api/v1/schedules", body]);
+  assert.deepEqual([lg[3].method, lg[3].path, lg[3].body], ["PATCH", "/api/v1/schedules/j1", { is_active: false }]);
+  assert.deepEqual([lg[5].method, lg[5].path], ["DELETE", "/api/v1/schedules/j1"]);
 });

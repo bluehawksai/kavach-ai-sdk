@@ -168,7 +168,7 @@ class ConformanceTest {
         assertEquals("stop", where("path", p -> p.endsWith("/cancel")).get(0).path("body").path("reason").asText());
 
         reset();                                                                             // 21
-        assertEquals("People", k.departments().list(true).get(0).name);
+        assertEquals("People", k.departments().list(true).items.get(0).name);
         assertEquals("chat", k.brain().context(java.util.Map.of("project_id", "p1", "q", "refunds", "purpose", "chat")).metadata.purpose);
         assertEquals("active", k.apiKeys().list().items.get(0).status);
         JsonNode ol = log();
@@ -382,7 +382,7 @@ class ConformanceTest {
         reset();                                                                             // 36
         var M = Kavach.JSON;
         assertEquals("enterprise-research", k.agentLayers().list("archetype", true).items.get(0).layerKey);
-        var lb = M.readTree("{\"layer_kind\":\"organization\",\"layer_key\":\"org:o1\",\"display_name\":\"Org\",\"project_id\":\"p1\"}");
+        var lb = M.readTree("{\"layer_kind\":\"organization\",\"layer_key\":\"org:p1\",\"display_name\":\"Org\",\"project_id\":\"p1\"}");
         assertEquals("L1", k.agentLayers().create(lb).id);
         Models.AgentLayerVersion v = k.agentLayers().createVersion("L1", M.readTree("{\"semver\":\"1.0.0\",\"contributes\":{}}"));
         assertEquals("1.0.0 draft", v.semver + " " + v.status);
@@ -401,10 +401,10 @@ class ConformanceTest {
         assertEquals("cv1", k.agents().compose("a2", "enterprise-research", "Be brief.", "m1", null).id);
         JsonNode first = log();
         var comp = M.readTree("{\"composition_key\":\"agent-a2\",\"project_id\":\"p1\",\"layers\":[{\"layer_kind\":\"archetype\",\"layer_key\":\"enterprise-research\",\"semver\":\"1.2.0\"},"
-            + "{\"layer_kind\":\"organization\",\"layer_key\":\"org:o1\",\"semver\":\"1.0.0\"}]}");
+            + "{\"layer_kind\":\"organization\",\"layer_key\":\"org:p1\",\"semver\":\"1.0.0\"}]}");
         var ver = M.readTree("{\"semver\":\"1.0.0\",\"contributes\":{\"prompt_sections\":[{\"name\":\"identity\",\"content\":\"You are Bot.\"},{\"name\":\"instructions\",\"content\":\"Be brief.\"}],\"tools\":{\"deny\":[\"web_search\",\"read_document\"]}}}");
         assertEquals(M.readTree("{\"model_name\":\"m1\"}"), find(first, "PUT", "/api/v1/agents/a2"));
-        assertEquals("org:o1 p1", find(first, "POST", "/api/v1/agent-layers").path("layer_key").asText() + " " + find(first, "POST", "/api/v1/agent-layers").path("project_id").asText());
+        assertEquals("org:p1 p1", find(first, "POST", "/api/v1/agent-layers").path("layer_key").asText() + " " + find(first, "POST", "/api/v1/agent-layers").path("project_id").asText());
         assertEquals(ver, find(first, "POST", "/api/v1/agent-layers/L1/versions"));
         assertEquals(comp, find(first, "POST", "/api/v1/agent-compositions"));
         k.agents().compose("a2", "enterprise-research", "Be brief.", null, null);
@@ -414,6 +414,20 @@ class ConformanceTest {
         for (JsonNode r : second)
             assertFalse(r.path("method").asText().equals("PUT") || (r.path("method").asText().equals("POST") && r.path("path").asText().startsWith("/api/v1/agent-layers")), r.toString());
         assertEquals(comp, find(M.valueToTree(second), "POST", "/api/v1/agent-compositions"));
+
+        reset();                                                                             // 38
+        assertEquals("Bot", k.schedules().list("p1").items.get(0).agentName);
+        var sb = M.readTree("{\"name\":\"Nightly\",\"cron_expression\":\"0 2 * * *\",\"project_id\":\"p1\"}");
+        assertEquals("j1", k.schedules().create(sb, null).id);
+        assertEquals("0 2 * * *", k.schedules().get("j1").cronExpression);
+        assertEquals(Boolean.FALSE, k.schedules().update("j1", M.readTree("{\"is_active\":false}")).isActive);
+        assertEquals("completed", k.schedules().listRuns("j1").items.get(0).status);
+        k.schedules().delete("j1");
+        JsonNode l38 = log();
+        assertTrue(l38.get(0).path("query").asText().contains("project_id=p1"));
+        assertEquals(sb, l38.get(1).path("body"));
+        assertEquals("PATCH /api/v1/schedules/j1", l38.get(3).path("method").asText() + " " + l38.get(3).path("path").asText());
+        assertEquals("DELETE /api/v1/schedules/j1", l38.get(5).path("method").asText() + " " + l38.get(5).path("path").asText());
     }
 
     static JsonNode find(JsonNode log, String method, String path) {

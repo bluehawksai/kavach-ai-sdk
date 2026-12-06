@@ -4,6 +4,26 @@ All six SDKs share one version. Breaking changes are possible in any 0.x
 release; each one is listed here with what to change. See
 [docs/stability.md](docs/stability.md).
 
+## 0.4.0
+
+The contract has 110 operations (6 new). Two existing responses changed.
+
+### Added
+
+- **Scheduled jobs**: `schedules.list` / `create` / `get` / `update` /
+  `delete` and `schedules.runs.list` (cron triggers for an agent or a
+  workflow; writes need an org admin).
+- `mcp.tools.call` now answers `run_id` and `trace_id`, on success and on every
+  refusal: a direct MCP tool call is recorded as a run with a trace, like every
+  other execution.
+
+### Breaking
+
+- `departments.list` returns the list envelope (`items`, `next_cursor`) and
+  takes `limit` and `cursor`, like the other paged lists. It returned a bare
+  array of at most 100 departments. Change `list(...)[0]` to
+  `list(...).items[0]`, and page with `next_cursor`.
+
 ## 0.3.1
 
 - Examples cookbook: 31 recipes from basics to production, with runnable programs under `examples/cookbook-*`.

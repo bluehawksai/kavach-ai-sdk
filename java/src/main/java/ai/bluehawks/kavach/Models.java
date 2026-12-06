@@ -932,6 +932,79 @@ public final class Models {
         @JsonProperty("updated_at") public String updatedAt;
     }
 
+    /** a `scheduled_jobs` row (to_jsonb); columns from the migrations */
+    public static class ScheduledJobSummary extends Model {
+        @JsonProperty("id") public String id;
+        @JsonProperty("organization_id") public String organizationId;
+        @JsonProperty("project_id") public String projectId;
+        @JsonProperty("created_by") public String createdBy;
+        @JsonProperty("name") public String name;
+        @JsonProperty("job_type") public String jobType;
+        @JsonProperty("cron_expression") public String cronExpression;
+        @JsonProperty("timezone") public String timezone;
+        @JsonProperty("is_active") public Boolean isActive;
+        @JsonProperty("agent_id") public String agentId;
+        @JsonProperty("workflow_id") public String workflowId;
+        @JsonProperty("next_run_at") public String nextRunAt;
+        @JsonProperty("last_run_at") public String lastRunAt;
+        @JsonProperty("created_at") public String createdAt;
+        @JsonProperty("updated_at") public String updatedAt;
+        @JsonProperty("created_by_name") public String createdByName;
+        @JsonProperty("workflow_name") public String workflowName;
+        @JsonProperty("agent_name") public String agentName;
+        @JsonProperty("last_status") public String lastStatus;
+    }
+
+    /** a `scheduled_jobs` row (to_jsonb); columns from the migrations */
+    public static class ScheduledJob extends Model {
+        @JsonProperty("id") public String id;
+        @JsonProperty("organization_id") public String organizationId;
+        @JsonProperty("project_id") public String projectId;
+        @JsonProperty("created_by") public String createdBy;
+        @JsonProperty("name") public String name;
+        @JsonProperty("job_type") public String jobType;
+        @JsonProperty("cron_expression") public String cronExpression;
+        @JsonProperty("timezone") public String timezone;
+        @JsonProperty("is_active") public Boolean isActive;
+        @JsonProperty("agent_id") public String agentId;
+        @JsonProperty("workflow_id") public String workflowId;
+        @JsonProperty("next_run_at") public String nextRunAt;
+        @JsonProperty("last_run_at") public String lastRunAt;
+        @JsonProperty("created_at") public String createdAt;
+        @JsonProperty("updated_at") public String updatedAt;
+    }
+
+    /** the created job; when no scheduler runs in the deployment, {job, is_active:false, note} instead */
+    public static class ScheduledJobCreated extends Model {
+        @JsonProperty("id") public String id;
+        @JsonProperty("organization_id") public String organizationId;
+        @JsonProperty("project_id") public String projectId;
+        @JsonProperty("created_by") public String createdBy;
+        @JsonProperty("name") public String name;
+        @JsonProperty("job_type") public String jobType;
+        @JsonProperty("cron_expression") public String cronExpression;
+        @JsonProperty("timezone") public String timezone;
+        @JsonProperty("is_active") public Boolean isActive;
+        @JsonProperty("agent_id") public String agentId;
+        @JsonProperty("workflow_id") public String workflowId;
+        @JsonProperty("next_run_at") public String nextRunAt;
+        @JsonProperty("last_run_at") public String lastRunAt;
+        @JsonProperty("created_at") public String createdAt;
+        @JsonProperty("updated_at") public String updatedAt;
+        @JsonProperty("job") public ScheduledJob job;
+        @JsonProperty("note") public String note;
+    }
+
+    /** a `scheduled_job_runs` row (to_jsonb) */
+    public static class ScheduledJobRun extends Model {
+        @JsonProperty("id") public String id;
+        @JsonProperty("job_id") public String jobId;
+        @JsonProperty("status") public String status;
+        @JsonProperty("started_at") public String startedAt;
+        @JsonProperty("completed_at") public String completedAt;
+        @JsonProperty("error") public String error;
+    }
+
     /** BrainContextEntry (see openapi.json) */
     public static class BrainContextEntry extends Model {
         @JsonProperty("citation") public String citation;
@@ -1379,6 +1452,8 @@ public final class Models {
         @JsonProperty("document_page_image") public McpToolCallResultDocumentPageImage documentPageImage;
         @JsonProperty("untrusted_instructions_detected") public List<JsonNode> untrustedInstructionsDetected;
         @JsonProperty("notice") public String notice;
+        @JsonProperty("run_id") public String runId;
+        @JsonProperty("trace_id") public String traceId;
     }
 
     /** ModelConfig (see openapi.json) */

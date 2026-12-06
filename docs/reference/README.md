@@ -22,6 +22,7 @@ Base URL: `https://api.bluehawks.ai/api/v1`. Every operation needs `Authorizatio
 | [Workflows](workflows.md) | `workflows.list`, `workflows.create`, `workflows.get`, `workflows.update`, `workflows.run`, `workflows.validate`, `workflows.versions.publish`, `workflows.versions.list`, `workflows.versions.get`, `workflows.versions.activate` |
 | [Workflow runs](workflow_runs.md) | `workflow_runs.list`, `workflow_runs.get`, `workflow_runs.cancel` |
 | [Departments](departments.md) | `departments.list` |
+| [Scheduled jobs](schedules.md) | `schedules.list`, `schedules.create`, `schedules.get`, `schedules.update`, `schedules.delete`, `schedules.runs.list` |
 | [Brain context](brain.md) | `brain.context` |
 | [API keys](api_keys.md) | `api_keys.list` |
 | [Service grants](service_grants.md) | `service_grants.list`, `service_grants.create`, `service_grants.revoke` |

@@ -151,7 +151,7 @@ public class ConformanceTests
         Assert.Equal("stop", wl.First(r => r!["path"]!.GetValue<string>().EndsWith("/cancel"))!["body"]!["reason"]!.GetValue<string>());
 
         await Reset();                                                                           // 21
-        Assert.Equal("People", (await k.Departments.ListAsync(includeArchived: true))[0].Name);
+        Assert.Equal("People", (await k.Departments.ListAsync(includeArchived: true)).Items![0].Name);
         var bc = await k.Brain.ContextAsync(new Dictionary<string, object?> { ["project_id"] = "p1", ["q"] = "refunds", ["purpose"] = "chat" });
         Assert.Equal("chat", bc.Metadata!.Purpose);
         Assert.Equal("active", (await k.ApiKeys.ListAsync()).Items![0].Status);
@@ -345,7 +345,7 @@ public class ConformanceTests
 
         await Reset();                                                                           // 36
         Assert.Equal("enterprise-research", (await k.AgentLayers.ListAsync("archetype")).Items![0].LayerKey);
-        const string lb = """{"layer_kind":"organization","layer_key":"org:o1","display_name":"Org","project_id":"p1"}""";
+        const string lb = """{"layer_kind":"organization","layer_key":"org:p1","display_name":"Org","project_id":"p1"}""";
         Assert.Equal("L1", (await k.AgentLayers.CreateAsync(JsonNode.Parse(lb)!)).Id);
         var lv = await k.AgentLayers.CreateVersionAsync("L1", JsonNode.Parse("""{"semver":"1.0.0","contributes":{}}""")!);
         Assert.Equal(("1.0.0", "draft"), (lv.Semver, lv.Status));
@@ -363,10 +363,10 @@ public class ConformanceTests
         await Reset();                                                                           // 37
         Assert.Equal("cv1", (await k.Agents.ComposeAsync("a2", "enterprise-research", "Be brief.", "m1")).Id);
         var first = await Log();
-        const string comp = """{"composition_key":"agent-a2","project_id":"p1","layers":[{"layer_kind":"archetype","layer_key":"enterprise-research","semver":"1.2.0"},{"layer_kind":"organization","layer_key":"org:o1","semver":"1.0.0"}]}""";
+        const string comp = """{"composition_key":"agent-a2","project_id":"p1","layers":[{"layer_kind":"archetype","layer_key":"enterprise-research","semver":"1.2.0"},{"layer_kind":"organization","layer_key":"org:p1","semver":"1.0.0"}]}""";
         JsonNode? Find(IEnumerable<JsonNode?> log, string m, string p) => log.FirstOrDefault(r => S(r, "method") == m && S(r, "path") == p)?["body"];
         Assert.True(Same("""{"model_name":"m1"}""", Find(first, "PUT", "/api/v1/agents/a2")));
-        Assert.Equal("org:o1", S(Find(first, "POST", "/api/v1/agent-layers"), "layer_key"));
+        Assert.Equal("org:p1", S(Find(first, "POST", "/api/v1/agent-layers"), "layer_key"));
         Assert.True(Same("""{"semver":"1.0.0","contributes":{"prompt_sections":[{"name":"identity","content":"You are Bot."},{"name":"instructions","content":"Be brief."}],"tools":{"deny":["web_search","read_document"]}}}""",
             Find(first, "POST", "/api/v1/agent-layers/L1/versions")));
         Assert.True(Same(comp, Find(first, "POST", "/api/v1/agent-compositions")));
@@ -374,5 +374,19 @@ public class ConformanceTests
         var second = (await Log()).Skip(first.Count).ToList();
         Assert.DoesNotContain(second, r => S(r, "method") == "PUT" || (S(r, "method") == "POST" && S(r, "path")!.StartsWith("/api/v1/agent-layers")));
         Assert.True(Same(comp, Find(second, "POST", "/api/v1/agent-compositions")));
+
+        await Reset();                                                                           // 38
+        Assert.Equal("Bot", (await k.Schedules.ListAsync("p1")).Items![0].AgentName);
+        const string sb = """{"name":"Nightly","cron_expression":"0 2 * * *","project_id":"p1"}""";
+        Assert.Equal("j1", (await k.Schedules.CreateAsync(JsonNode.Parse(sb)!)).Id);
+        Assert.Equal("0 2 * * *", (await k.Schedules.GetAsync("j1")).CronExpression);
+        Assert.False((await k.Schedules.UpdateAsync("j1", JsonNode.Parse("""{"is_active":false}""")!)).IsActive);
+        Assert.Equal("completed", (await k.Schedules.ListRunsAsync("j1")).Items![0].Status);
+        await k.Schedules.DeleteAsync("j1");
+        var l38 = await Log();
+        Assert.Contains("project_id=p1", S(l38[0], "query"));
+        Assert.True(Same(sb, l38[1]!["body"]));
+        Assert.Equal(("PATCH", "/api/v1/schedules/j1"), (S(l38[3], "method"), S(l38[3], "path")));
+        Assert.Equal(("DELETE", "/api/v1/schedules/j1"), (S(l38[5], "method"), S(l38[5], "path")));
     }
 }

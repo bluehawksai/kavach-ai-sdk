@@ -20,7 +20,7 @@ import (
 	"time"
 )
 
-const Version = "0.3.1"
+const Version = "0.4.0"
 const DefaultBaseURL = "https://api.bluehawks.ai/api/v1"
 
 // M is a JSON object.
@@ -57,6 +57,7 @@ type Client struct {
 	Workflows         *WorkflowsService
 	WorkflowRuns      *WorkflowRunsService
 	Departments       *DepartmentsService
+	Schedules         *SchedulesService
 	Brain             *BrainService
 	APIKeys           *APIKeysService
 	ServiceGrants     *ServiceGrantsService
@@ -135,6 +136,7 @@ func New(opts ...Option) (*Client, error) {
 	c.Workflows = &WorkflowsService{c, &WorkflowVersionsService{c}}
 	c.WorkflowRuns = &WorkflowRunsService{c}
 	c.Departments = &DepartmentsService{c}
+	c.Schedules = &SchedulesService{c}
 	c.Brain = &BrainService{c}
 	c.APIKeys = &APIKeysService{c}
 	c.ServiceGrants = &ServiceGrantsService{c}

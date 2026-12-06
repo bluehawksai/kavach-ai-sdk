@@ -173,7 +173,7 @@ async fn conformance() {
 
     // 21
     reset(&b).await;
-    assert_eq!(k.list_departments(true).await.unwrap()[0].name.as_deref(), Some("People"));
+    assert_eq!(k.list_departments(true, &Default::default()).await.unwrap().items[0].name.as_deref(), Some("People"));
     let bc = k.brain_context(&[("project_id", s("p1")), ("q", s("refunds")), ("purpose", s("chat"))]).await.unwrap();
     assert_eq!(bc.metadata.unwrap().purpose.as_deref(), Some("chat"));
     assert_eq!(k.list_api_keys(&Default::default()).await.unwrap().items[0].status.as_deref(), Some("active"));
@@ -390,7 +390,7 @@ async fn conformance_v02() {
     reset(&b).await;
     let ls = k.list_agent_layers(&[("layer_kind", "archetype".into())]).await.unwrap();
     assert_eq!(ls.items[0].layer_key.as_deref(), Some("enterprise-research"));
-    let lb = json!({"layer_kind": "organization", "layer_key": "org:o1", "display_name": "Org", "project_id": "p1"});
+    let lb = json!({"layer_kind": "organization", "layer_key": "org:p1", "display_name": "Org", "project_id": "p1"});
     assert_eq!(k.create_agent_layer(&lb).await.unwrap().id.as_deref(), Some("L1"));
     let v = k.create_agent_layer_version("L1", &json!({"semver": "1.0.0", "contributes": {}})).await.unwrap();
     assert_eq!((v.semver.as_deref(), v.status.as_deref()), (Some("1.0.0"), Some("draft")));
@@ -410,12 +410,12 @@ async fn conformance_v02() {
     let c = k.compose_agent("a2", "enterprise-research", Some("Be brief."), Some("m1"), None).await.unwrap();
     assert_eq!(c.id.as_deref(), Some("cv1"));
     let comp = json!({"composition_key": "agent-a2", "project_id": "p1", "layers": [
-        {"layer_kind": "archetype", "layer_key": "enterprise-research", "semver": "1.2.0"}, {"layer_kind": "organization", "layer_key": "org:o1", "semver": "1.0.0"}]});
+        {"layer_kind": "archetype", "layer_key": "enterprise-research", "semver": "1.2.0"}, {"layer_kind": "organization", "layer_key": "org:p1", "semver": "1.0.0"}]});
     let first = log(&b).await;
     let find = |l: &[Value], m: &str, p: &str| l.iter().find(|x| x["method"] == m && x["path"] == p).map(|x| x["body"].clone());
     assert_eq!(find(&first, "PUT", "/api/v1/agents/a2"), Some(json!({"model_name": "m1"})));
     let layer = find(&first, "POST", "/api/v1/agent-layers").unwrap();
-    assert_eq!((&layer["layer_kind"], &layer["layer_key"], &layer["project_id"]), (&json!("organization"), &json!("org:o1"), &json!("p1")));
+    assert_eq!((&layer["layer_kind"], &layer["layer_key"], &layer["project_id"]), (&json!("organization"), &json!("org:p1"), &json!("p1")));
     assert_eq!(find(&first, "POST", "/api/v1/agent-layers/L1/versions"), Some(json!({"semver": "1.0.0", "contributes": {"prompt_sections": [
         {"name": "identity", "content": "You are Bot."}, {"name": "instructions", "content": "Be brief."}], "tools": {"deny": ["web_search", "read_document"]}}})));
     assert_eq!(find(&first, "POST", "/api/v1/agent-compositions"), Some(comp.clone()));
@@ -423,4 +423,19 @@ async fn conformance_v02() {
     let second = log(&b).await.split_off(first.len());
     assert!(!second.iter().any(|x| x["method"] == "PUT" || (x["method"] == "POST" && x["path"].as_str().unwrap().starts_with("/api/v1/agent-layers"))));
     assert_eq!(find(&second, "POST", "/api/v1/agent-compositions"), Some(comp));
+
+    // 38 schedules
+    reset(&b).await;
+    assert_eq!(k.list_schedules(Some("p1")).await.unwrap().items[0].agent_name.as_deref(), Some("Bot"));
+    let sb = json!({"name": "Nightly", "cron_expression": "0 2 * * *", "project_id": "p1"});
+    assert_eq!(k.create_schedule(&sb, None).await.unwrap().id.as_deref(), Some("j1"));
+    assert_eq!(k.get_schedule("j1").await.unwrap().cron_expression.as_deref(), Some("0 2 * * *"));
+    assert_eq!(k.update_schedule("j1", &json!({"is_active": false})).await.unwrap().is_active, Some(false));
+    assert_eq!(k.list_schedule_runs("j1").await.unwrap().items[0].status.as_deref(), Some("completed"));
+    k.delete_schedule("j1").await.unwrap();
+    let l = log(&b).await;
+    assert_eq!(l[0]["query"], "?project_id=p1");
+    assert_eq!((l[1]["method"].as_str(), l[1]["path"].as_str(), &l[1]["body"]), (Some("POST"), Some("/api/v1/schedules"), &sb));
+    assert_eq!((l[3]["method"].as_str(), &l[3]["body"]), (Some("PATCH"), &json!({"is_active": false})));
+    assert_eq!((l[5]["method"].as_str(), l[5]["path"].as_str()), (Some("DELETE"), Some("/api/v1/schedules/j1")));
 }
