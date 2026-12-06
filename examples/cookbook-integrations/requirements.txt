@@ -1,0 +1,5 @@
+# Install only what the example you run needs.
+kavach-ai-sdk[langchain,langgraph]
+langchain-openai        # langgraph_governed_tools.py without --scripted
+# kavach-ai-sdk[crewai]         crewai_crew.py
+# kavach-ai-sdk[openai-agents]  openai_agents_governed.py

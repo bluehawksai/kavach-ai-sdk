@@ -4,7 +4,7 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>ai.bluehawks</groupId>
   <artifactId>kavach-ai-sdk</artifactId>
-  <version>0.3.0</version>
+  <version>0.3.1</version>
   <name>Kavach Java SDK</name>
   <description>Official Java SDK for the Kavach governed agent platform (preview).</description>
   <licenses><license><name>Apache-2.0</name><url>https://www.apache.org/licenses/LICENSE-2.0</url></license></licenses>

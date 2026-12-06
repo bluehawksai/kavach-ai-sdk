@@ -1,0 +1,7 @@
+{
+  "name": "kavach-cookbook-basics",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=18.3" },
+  "dependencies": { "kavach-ai-sdk": "file:../../typescript" }
+}

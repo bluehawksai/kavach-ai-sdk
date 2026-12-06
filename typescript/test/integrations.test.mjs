@@ -17,7 +17,10 @@ function fake(decision = "allow", approval = "approved", runNeedsApproval = fals
   return {
     calls, kinds: () => calls.map((c) => c[0]),
     governance: {
-      checkAction: async (req) => (calls.push(["check", req]), { decision, rule_id: "r1", approval_id: "ap1", action_id: "act1" }),
+      // Like the server: once the approval is granted, the identical check is allowed under a new action.
+      checkAction: async (req) => (calls.push(["check", req]), calls.some(([k]) => k === "wait") && approval === "approved"
+        ? { decision: "allow", action_id: "act2" }
+        : { decision, rule_id: "r1", approval_id: "ap1", action_id: "act1" }),
       reportResult: async (...a) => calls.push(["report", ...a]),
       approvals: { wait: async (id) => (calls.push(["wait", id]), { status: approval }) },
     },
@@ -50,7 +53,8 @@ test("deny throws and never runs", async () => {
 test("approval waits then runs; refused approval throws", async () => {
   const c = fake("approval_required");
   assert.equal(await governedTool(add, c).invoke({ a: 1, b: 1 }), 2);
-  assert.deepEqual(c.kinds(), ["check", "wait", "report"]);
+  assert.deepEqual(c.kinds(), ["check", "wait", "check", "report"]);
+  assert.equal(c.calls.at(-1)[1], "act2");
   await assert.rejects(governedTool(add, fake("approval_required", "denied")).invoke({ a: 1, b: 1 }), GovernanceDenied);
 });
 

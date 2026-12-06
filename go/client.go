@@ -20,7 +20,7 @@ import (
 	"time"
 )
 
-const Version = "0.3.0"
+const Version = "0.3.1"
 const DefaultBaseURL = "https://api.bluehawks.ai/api/v1"
 
 // M is a JSON object.

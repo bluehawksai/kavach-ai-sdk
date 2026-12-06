@@ -4,7 +4,7 @@ Kavach is a governed agent platform. These SDKs call its public API from
 TypeScript, Python, Go, Rust, Java and .NET. All six behave the same way and
 pass the same conformance suite.
 
-**Preview (v0.2).** The API surface may change before 1.0. Pin exact versions.
+**Preview (v0.3).** The API surface may change before 1.0. Pin exact versions.
 Read [stability](stability.md).
 
 The pages go from basic to advanced. If you read only one, read the

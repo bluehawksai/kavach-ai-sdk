@@ -4,7 +4,7 @@
 <dependency>
   <groupId>ai.bluehawks</groupId>
   <artifactId>kavach-ai-sdk</artifactId>
-  <version>0.3.0</version>
+  <version>0.3.1</version>
 </dependency>
 ```
 

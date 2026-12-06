@@ -4,7 +4,7 @@ import type * as M from "./models.js";
 import { ApiKeyCredential, type CredentialProvider, newTraceparent } from "./auth.js";
 import type { CursorQuery, Json, ListEnvelope, RunEvent, RunRequest, RunResult } from "./types.js";
 
-export const VERSION = "0.3.0";
+export const VERSION = "0.3.1";
 const DEFAULT_BASE_URL = "https://api.bluehawks.ai/api/v1";
 const RETRY_STATUS = new Set([429, 502, 503, 504]);
 const TERMINAL = new Set(["run.completed", "run.failed", "run.cancelled", "run.approval.required"]);

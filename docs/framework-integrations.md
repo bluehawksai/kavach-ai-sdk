@@ -1,4 +1,4 @@
-# Framework integrations
+# Integration reference: packages and modules
 
 Two things, for each framework:
 

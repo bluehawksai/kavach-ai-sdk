@@ -1,0 +1,14 @@
+{
+  "name": "kavach-cookbook-integrations",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=18.3" },
+  "dependencies": {
+    "kavach-ai-sdk": "file:../../typescript",
+    "@langchain/core": "^1.5.2",
+    "@langchain/langgraph": "^1.7.7",
+    "@ai-sdk/openai": "^3.0.0",
+    "ai": "^7.1.1",
+    "zod": "^4.6.7"
+  }
+}

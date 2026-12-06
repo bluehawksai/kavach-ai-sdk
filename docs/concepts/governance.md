@@ -74,7 +74,7 @@ if errors.As(err, &e) && kavach.IsApprovalRequired(err) {
 let req = RunRequest::new(task);
 let res = match k.run_agent(id, &req, None).await {
     Err(e) if e.is_approval_required() => {
-        let a = k.wait_for_approval(e.approval_id().unwrap(), Duration::from_secs(5)).await?;
+        let a = k.wait_for_approval(e.approval_id().unwrap(), Duration::from_secs(5), Some(Duration::from_secs(900))).await?;
         if a["status"] != "approved" { return Err(e); }
         k.run_agent(id, &req, None).await?
     }

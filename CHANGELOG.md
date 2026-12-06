@@ -4,6 +4,13 @@ All six SDKs share one version. Breaking changes are possible in any 0.x
 release; each one is listed here with what to change. See
 [docs/stability.md](docs/stability.md).
 
+## 0.3.1
+
+- Examples cookbook: 31 recipes from basics to production, with runnable programs under `examples/cookbook-*`.
+- Fix: the framework governance wrappers (Python and TypeScript) now repeat the identical check after an approval is granted and report the result under that check's action, as the API requires. Before, reporting after an approval failed.
+- Fix (TypeScript): a real `Kavach` client now satisfies the integrations' client type.
+- Docs: language picker, Rust `wait_for_approval` signature.
+
 ## 0.3.0
 
 The contract has 104 operations (13 new). One existing request relaxed:

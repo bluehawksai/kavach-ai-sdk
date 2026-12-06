@@ -6,7 +6,7 @@ export class GovernanceDenied extends KavachError {}
 export class GovernanceUnavailable extends KavachError {}
 
 export interface ActionDecision {
-  decision: "allow" | "deny" | "approval_required";
+  decision: string; // "allow" | "deny" | "approval_required"; anything else fails closed
   rule_id?: string;
   approval_id?: string;
   action_id: string;
@@ -40,13 +40,17 @@ export async function governedCall<T>(
   if (!gov.checkAction || !gov.reportResult)
     throw new GovernanceUnavailable("this kavach-ai-sdk has no governance.checkAction/reportResult; upgrade the SDK",
       undefined, "governance_unavailable", undefined);
-  const d = await gov.checkAction({
+  const check = () => gov.checkAction!({
     tool, arguments: args, effect: opts.effect, project_id: opts.projectId, framework: opts.framework, session_id: opts.sessionId,
   });
+  let d = await check();
   if (d.decision === "approval_required") {
     const { status } = await gov.approvals.wait(d.approval_id!, { timeoutMs: opts.approvalTimeoutMs });
     if (status !== "approved") throw new GovernanceDenied(`tool ${tool} not approved (${status})`, undefined, "approval_not_granted", d);
-  } else if (d.decision !== "allow") { // deny, or anything unknown: fail closed
+    // The approval is consumed by repeating the identical check; that check's action is the one to report.
+    d = await check();
+  }
+  if (d.decision !== "allow") { // deny, or anything unknown: fail closed
     throw new GovernanceDenied(`tool ${tool} denied by Kavach governance (rule ${d.rule_id})`, undefined, "policy_denied", d);
   }
   const started = Date.now();

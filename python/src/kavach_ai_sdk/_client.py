@@ -15,7 +15,7 @@ from . import models as m
 from .auth import ApiKeyCredential, CredentialProvider, new_traceparent
 from .errors import ApprovalRequiredError, ConnectionError, KavachError, NotFoundError, PermissionDeniedError, error_from
 
-VERSION = "0.3.0"
+VERSION = "0.3.1"
 DEFAULT_BASE_URL = "https://api.bluehawks.ai/api/v1"
 _RETRY_STATUS = {429, 502, 503, 504}
 _STREAM_END = {"run.completed", "run.failed", "run.cancelled", "run.approval.required"}

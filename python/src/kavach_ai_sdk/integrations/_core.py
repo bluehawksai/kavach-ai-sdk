@@ -29,14 +29,18 @@ def _admit(client: Any, tool: str, arguments: Dict[str, Any], *, effect: Optiona
            approval_timeout: float) -> str:
     """Ask Kavach about one call; return its action_id when it may run, raise otherwise."""
     gov = _governance(client)
-    d = gov.check_action(tool=tool, arguments=arguments, effect=effect, project_id=project_id,
-                         framework=framework, session_id=session_id)
+    check = lambda: gov.check_action(tool=tool, arguments=arguments, effect=effect, project_id=project_id,
+                                     framework=framework, session_id=session_id)
+    d = check()
     decision = d.get("decision")
     if decision == "approval_required":
         status = gov.approvals.wait(d["approval_id"], timeout=approval_timeout).get("status")
         if status != "approved":
             raise GovernanceDenied(f"tool {tool!r} not approved ({status})", code="approval_not_granted", body=d)
-    elif decision != "allow":  # deny, or anything unknown: fail closed
+        # The approval is consumed by repeating the identical check; that check's action is the one to report.
+        d = check()
+        decision = d.get("decision")
+    if decision != "allow":  # deny, or anything unknown: fail closed
         raise GovernanceDenied(f"tool {tool!r} denied by Kavach governance (rule {d.get('rule_id')})",
                                code="policy_denied", body=d)
     return d["action_id"]

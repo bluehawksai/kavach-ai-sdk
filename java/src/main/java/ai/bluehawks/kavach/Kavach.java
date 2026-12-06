@@ -36,7 +36,7 @@ import java.util.function.Supplier;
  * }</pre>
  */
 public final class Kavach {
-    public static final String VERSION = "0.3.0";
+    public static final String VERSION = "0.3.1";
     public static final String DEFAULT_BASE_URL = "https://api.bluehawks.ai/api/v1";
     static final ObjectMapper JSON = new ObjectMapper();
     private static final Set<Integer> RETRY_STATUS = Set.of(429, 502, 503, 504);

@@ -18,8 +18,11 @@ class FakeClient:
         self.governance = _NS()
         self.governance.approvals = _NS()
         self.agents = _NS()
-        self.governance.check_action = lambda **kw: (self.calls.append(("check", kw)) or {
-            "decision": decision, "rule_id": "r1", "approval_id": "ap1", "action_id": "act1"})
+        # Like the server: once the approval is granted, the identical check is allowed under a new action.
+        self.governance.check_action = lambda **kw: (self.calls.append(("check", kw)) or (
+            {"decision": "allow", "action_id": "act2"}
+            if approval == "approved" and any(k[0] == "wait" for k in self.calls)
+            else {"decision": decision, "rule_id": "r1", "approval_id": "ap1", "action_id": "act1"}))
         self.governance.report_result = lambda *a: self.calls.append(("report",) + a)
         self.governance.approvals.wait = lambda aid, timeout=0: (self.calls.append(("wait", aid)) or {"status": approval})
         self._pending = run_needs_approval
@@ -58,7 +61,8 @@ def test_unknown_decision_fails_closed():
 def test_approval_waits_then_runs():
     c = FakeClient("approval_required")
     assert governed_call(c, "t", {}, lambda: "ok") == "ok"
-    assert c.kinds() == ["check", "wait", "report"]
+    assert c.kinds() == ["check", "wait", "check", "report"]
+    assert c.calls[-1][1] == "act2"
 
 
 def test_approval_refused_raises():

@@ -1,0 +1,35 @@
+# .github/workflows/publish-agent.yml
+# Publishes the support agent when its instructions change on main.
+name: Publish agent
+on:
+  push:
+    branches: [main]
+    paths: ["agents/support/instructions.md"]
+  workflow_dispatch: {}
+
+concurrency:
+  group: publish-support-agent   # one publish at a time; a newer push waits
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: production       # require a reviewer here if your org wants one before Kavach's own approval
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install kavach-ai-sdk
+      - name: Compose and publish
+        id: publish
+        env:
+          KAVACH_API_KEY: ${{ secrets.KAVACH_SERVICE_KEY }}   # a service identity's key with a project grant
+        run: |
+          set +e
+          python publish_agent.py "${{ vars.SUPPORT_AGENT_ID }}" enterprise-research agents/support/instructions.md
+          code=$?
+          if [ "$code" = "3" ]; then echo "Waiting for approval in the Kavach Studio"; exit 0; fi
+          exit $code
+      - run: echo "pipeline ${{ steps.publish.outputs.pipeline_id }}"
