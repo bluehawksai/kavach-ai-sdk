@@ -45,6 +45,19 @@ run, err := c.WorkflowRuns.Get(ctx, started.RunID)
 
 Also `Workflows.List/Get`, `WorkflowRuns.List/Cancel`, `Departments.List`, `Brain.Context`, `APIKeys.List`. See [workflows](../docs/concepts/workflows.md).
 
+## MCP tools, workflow authoring, model factory, creative engine (0.2)
+
+```go
+d, err := c.MCP.Tools.Discover(ctx, serverID, url.Values{"project_id": {projectID}})
+r, err := c.MCP.Tools.Call(ctx, serverID, kavach.MCPToolCall{ProjectID: projectID, ToolName: d.Tools[0].Name, SchemaDigest: d.Tools[0].SchemaDigest}) // never retried
+wf, err := c.Workflows.Create(ctx, kavach.M{"name": "Intake", "stages": stages}, "")
+v, err := c.Workflows.Versions.Publish(ctx, wf.ID, kavach.M{"change_note": "first"}, "")
+ex, err := c.Creative.Executions.Submit(ctx, graphID, nil, "") // Idempotency-Key generated, reused on retry
+data, err := c.Creative.Assets.Content(ctx, assetID)             // []byte
+```
+
+Also `Workflows.Update/Validate`, `Workflows.Versions.List/Get/Activate`, `Models.List`, `ModelFactory.Adapters.*`, `ModelFactory.Jobs.*`, `ModelFactory.Canaries.Rollback`, `Creative.Graphs.*`, `Creative.Executions.List/Get/Cancel`. See [MCP tools](../docs/concepts/mcp-tools.md), [workflow authoring](../docs/concepts/workflow-authoring.md), [model factory](../docs/concepts/model-factory.md), [creative engine](../docs/concepts/creative-engine.md).
+
 ## Paging, webhooks and service grants
 
 ```go

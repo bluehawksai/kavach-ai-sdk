@@ -886,6 +886,22 @@ pub struct WorkflowList {
     pub extra: Map<String, Value>,
 }
 
+/// WorkflowCreated (see openapi.json)
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct WorkflowCreated {
+    pub id: Option<String>,
+    pub org_id: Option<String>,
+    pub name: Option<String>,
+    pub description: Option<String>,
+    pub stages: Option<Vec<Value>>,
+    pub created_at: Option<String>,
+    pub updated_at: Option<String>,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
 /// WorkflowDefinitionCanary (see openapi.json)
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
@@ -922,6 +938,33 @@ pub struct WorkflowDefinition {
     pub settings: Value,
     pub activated_at: Option<String>,
     pub canary: Option<WorkflowDefinitionCanary>,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// WorkflowUpdated (see openapi.json)
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct WorkflowUpdated {
+    pub id: Option<String>,
+    pub org_id: Option<String>,
+    pub name: Option<String>,
+    pub description: Option<String>,
+    pub stages: Option<Vec<Value>>,
+    pub created_at: Option<String>,
+    pub updated_at: Option<String>,
+    pub nodes: Option<Vec<Value>>,
+    pub edges: Option<Vec<Value>>,
+    pub project_id: Option<String>,
+    pub status: Option<String>,
+    pub latest_version: Option<i64>,
+    pub settings: Value,
+    pub active_version_id: Option<String>,
+    pub active_version: Option<i64>,
+    pub latest_version_id: Option<String>,
+    pub activated_at: Option<String>,
+    pub canary: Value,
     /// Fields the server sent that this model does not name.
     #[serde(flatten)]
     pub extra: Map<String, Value>,
@@ -1280,6 +1323,670 @@ pub struct ServiceGrant {
     pub revoked_at: Option<String>,
     pub revoked_by: Option<String>,
     pub status: Option<String>,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// CreativeNodeCategory (see openapi.json)
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct CreativeNodeCategory {
+    pub group: Option<String>,
+    pub subgroup: Option<String>,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// CreativeNodeParams (see openapi.json)
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct CreativeNodeParams {
+    pub params: Option<Vec<Value>>,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// CreativeNode (see openapi.json)
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct CreativeNode {
+    pub type_id: Option<String>,
+    pub version: Option<String>,
+    pub display_name: Option<String>,
+    pub category: Option<CreativeNodeCategory>,
+    pub description: Option<String>,
+    pub inputs: Option<Vec<Value>>,
+    pub outputs: Option<Vec<Value>>,
+    pub params: Option<CreativeNodeParams>,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// CreativeNodeCatalog (see openapi.json)
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct CreativeNodeCatalog {
+    pub nodes: Option<Vec<CreativeNode>>,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// CreativeGraphCompiled (see openapi.json)
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct CreativeGraphCompiled {
+    pub source_format: Option<String>,
+    pub import_outcome: Option<String>,
+    pub executable: Option<bool>,
+    pub plan_digest: Option<String>,
+    pub node_count: Option<i64>,
+    pub import_report: Value,
+    pub graph: Value,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// CreativeGraphImported (see openapi.json)
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct CreativeGraphImported {
+    pub source_format: Option<String>,
+    pub import_outcome: Option<String>,
+    pub executable: Option<bool>,
+    pub plan_digest: Option<String>,
+    pub node_count: Option<i64>,
+    pub import_report: Value,
+    pub id: Option<String>,
+    pub project_id: Option<String>,
+    pub name: Option<String>,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// CreativeGraphSummary (see openapi.json)
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct CreativeGraphSummary {
+    pub id: Option<String>,
+    pub name: Option<String>,
+    pub source_format: Option<String>,
+    pub import_outcome: Option<String>,
+    pub executable: Option<bool>,
+    pub node_count: Option<i64>,
+    pub created_at: Option<String>,
+    pub last_run_at: Option<String>,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// CreativeGraph (see openapi.json)
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct CreativeGraph {
+    pub id: Option<String>,
+    pub project_id: Option<String>,
+    pub name: Option<String>,
+    pub source_format: Option<String>,
+    pub import_outcome: Option<String>,
+    pub document: Value,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// CreativeExecutionSubmitted (see openapi.json)
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct CreativeExecutionSubmitted {
+    pub id: Option<String>,
+    pub status: Option<String>,
+    pub detail: Option<String>,
+    pub idempotent_replay: Option<bool>,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// CreativeExecutionSummary (see openapi.json)
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct CreativeExecutionSummary {
+    pub id: Option<String>,
+    pub graph_id: Option<String>,
+    pub project_id: Option<String>,
+    pub status: Option<String>,
+    pub plan_digest: Option<String>,
+    pub attempt: Option<i64>,
+    pub error_code: Option<String>,
+    pub error_message: Option<String>,
+    pub created_at: Option<String>,
+    pub started_at: Option<String>,
+    pub ended_at: Option<String>,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// CreativeExecutionEvent (see openapi.json)
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct CreativeExecutionEvent {
+    pub kind: Option<String>,
+    pub node: Option<String>,
+    pub payload: Value,
+    pub at: Option<String>,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// CreativeExecutionAsset (see openapi.json)
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct CreativeExecutionAsset {
+    pub id: Option<String>,
+    pub node: Option<String>,
+    pub asset_type: Option<String>,
+    pub mime_type: Option<String>,
+    pub byte_size: Option<i64>,
+    pub checksum_sha256: Option<String>,
+    pub width: Option<i64>,
+    pub height: Option<i64>,
+    pub created_at: Option<String>,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// CreativeExecution (see openapi.json)
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct CreativeExecution {
+    pub id: Option<String>,
+    pub graph_id: Option<String>,
+    pub project_id: Option<String>,
+    pub status: Option<String>,
+    pub plan_digest: Option<String>,
+    pub attempt: Option<i64>,
+    pub error_code: Option<String>,
+    pub error_message: Option<String>,
+    pub created_at: Option<String>,
+    pub started_at: Option<String>,
+    pub ended_at: Option<String>,
+    pub events: Option<Vec<CreativeExecutionEvent>>,
+    pub assets: Option<Vec<CreativeExecutionAsset>>,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// CreativeExecutionCancelResult (see openapi.json)
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct CreativeExecutionCancelResult {
+    pub id: Option<String>,
+    pub status: Option<String>,
+    pub previous_status: Option<String>,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// AdapterPromotionReport (see openapi.json)
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct AdapterPromotionReport {
+    pub target: Option<String>,
+    pub approved: Option<bool>,
+    pub gates: Option<Vec<Value>>,
+    pub reason: Option<String>,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// AdapterPromotion (see openapi.json)
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct AdapterPromotion {
+    pub promotion_run_id: Option<String>,
+    pub adapter_id: Option<String>,
+    pub from_status: Option<String>,
+    pub to_status: Option<String>,
+    pub approved: Option<bool>,
+    pub report: Option<AdapterPromotionReport>,
+    pub production_effect: Option<String>,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// CanaryRollback (see openapi.json)
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct CanaryRollback {
+    pub status: Option<String>,
+    pub canary_id: Option<String>,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// WorkflowValidationKind (see openapi.json)
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct WorkflowValidationKind {
+    pub id: Option<String>,
+    pub kind: Option<String>,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// WorkflowValidationProblem (see openapi.json)
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct WorkflowValidationProblem {
+    pub code: Option<String>,
+    pub message: Option<String>,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// WorkflowValidation (see openapi.json)
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct WorkflowValidation {
+    pub valid: Option<bool>,
+    pub stages: Option<i64>,
+    pub agent_stages: Option<i64>,
+    pub kinds: Option<Vec<WorkflowValidationKind>>,
+    pub settings: Value,
+    pub replay_unsafe_stages: Value,
+    pub problems: Option<Vec<WorkflowValidationProblem>>,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// WorkflowVersionPublished (see openapi.json)
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct WorkflowVersionPublished {
+    pub version_id: Option<String>,
+    pub version_number: Option<i64>,
+    pub status: Option<String>,
+    pub active: Option<bool>,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// WorkflowVersionSummary (see openapi.json)
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct WorkflowVersionSummary {
+    pub version_id: Option<String>,
+    pub version_number: Option<i64>,
+    pub change_note: Option<String>,
+    pub created_by: Option<String>,
+    pub created_at: Option<String>,
+    pub definition_sha256: Option<String>,
+    pub active: Option<bool>,
+    pub runs: Option<i64>,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// WorkflowActivation (see openapi.json)
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct WorkflowActivation {
+    pub action: Option<String>,
+    pub version_id: Option<String>,
+    pub previous_version_id: Option<String>,
+    pub actor_user_id: Option<String>,
+    pub reason: Option<String>,
+    pub created_at: Option<String>,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// WorkflowVersionList (see openapi.json)
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct WorkflowVersionList {
+    pub versions: Option<Vec<WorkflowVersionSummary>>,
+    pub activations: Option<Vec<WorkflowActivation>>,
+    pub next_cursor: Option<String>,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// WorkflowVersion (see openapi.json)
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct WorkflowVersion {
+    pub version_id: Option<String>,
+    pub version_number: Option<i64>,
+    pub definition: Value,
+    pub definition_sha256: Option<String>,
+    pub created_at: Option<String>,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// WorkflowVersionActivated (see openapi.json)
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct WorkflowVersionActivated {
+    pub active_version_id: Option<String>,
+    pub active_version: Option<i64>,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// McpTool (see openapi.json)
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct McpTool {
+    pub name: Option<String>,
+    pub description: Option<String>,
+    pub input_schema: Value,
+    pub schema_digest: Option<String>,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// McpToolDiscovery (see openapi.json)
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct McpToolDiscovery {
+    pub server_id: Option<String>,
+    pub tools: Option<Vec<McpTool>>,
+    pub matched_tools: Option<i64>,
+    pub total_tools: Option<i64>,
+    pub withheld_for_review: Option<i64>,
+    pub next_offset: Option<i64>,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// McpToolCallResultCitation (see openapi.json)
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct McpToolCallResultCitation {
+    pub kind: Option<String>,
+    pub server_id: Option<String>,
+    pub tool: Option<String>,
+    pub schema_digest: Option<String>,
+    pub observed_at: Option<String>,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// McpToolCallResultDocumentPageImage (see openapi.json)
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct McpToolCallResultDocumentPageImage {
+    pub data: Option<String>,
+    pub mime_type: Option<String>,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// the remote tool's output is untrusted data
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct McpToolCallResult {
+    pub content: Option<Vec<Value>>,
+    pub structured_content: Value,
+    pub citation: Option<McpToolCallResultCitation>,
+    pub document_page_image: Option<McpToolCallResultDocumentPageImage>,
+    pub untrusted_instructions_detected: Option<Vec<Value>>,
+    pub notice: Option<String>,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// ModelConfig (see openapi.json)
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct ModelConfig {
+    pub id: Option<String>,
+    pub organization_id: Option<String>,
+    pub provider_id: Option<String>,
+    pub model: Option<String>,
+    pub temperature: Option<f64>,
+    pub max_tokens: Option<i64>,
+    pub is_enabled: Option<bool>,
+    pub is_default: Option<bool>,
+    pub storage_strategy: Option<String>,
+    pub model_allowlist: Value,
+    pub monthly_token_limit: Option<i64>,
+    pub tokens_used_this_month: Option<i64>,
+    pub modalities: Option<Vec<String>>,
+    pub modalities_detected_at: Option<String>,
+    pub api_key_set: Option<bool>,
+    pub endpoint: Option<String>,
+    pub kms_reference: Value,
+    pub key_hint: Option<String>,
+    pub last_rotated_at: Option<String>,
+    pub created_at: Option<String>,
+    pub updated_at: Option<String>,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// AdapterSummaryLatestEval (see openapi.json)
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct AdapterSummaryLatestEval {
+    pub score_total: Value,
+    pub baseline_total: Value,
+    pub delta_vs_baseline: Value,
+    pub n_items: Value,
+    pub n_scored: Value,
+    pub holdout_id: Value,
+    pub at: Option<String>,
+    pub frontier_model: Value,
+    pub frontier_total: Value,
+    pub scorers: Value,
+    pub metrics: Value,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// AdapterSummaryLatestRedteam (see openapi.json)
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct AdapterSummaryLatestRedteam {
+    pub security_score: Value,
+    pub n_cases: Value,
+    pub n_failed: Value,
+    pub at: Option<String>,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// AdapterSummary (see openapi.json)
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct AdapterSummary {
+    pub id: Option<String>,
+    pub organization_id: Option<String>,
+    pub name: Option<String>,
+    pub display_name: Option<String>,
+    pub version: Option<String>,
+    pub foundation_model_ref: Option<String>,
+    pub task_classes: Value,
+    pub config: Value,
+    pub runtime_metrics: Value,
+    pub eval_metrics: Value,
+    pub eval_history: Value,
+    pub verifiable: Value,
+    pub status: Option<String>,
+    pub training_corpus_ref: Option<String>,
+    pub artifact_kind: Option<String>,
+    pub artifact_checksum: Option<String>,
+    pub signature: Option<String>,
+    pub parent_adapter_id: Option<String>,
+    pub promoted_by: Option<String>,
+    pub promoted_at: Option<String>,
+    pub evidence_ref: Option<String>,
+    pub created_at: Option<String>,
+    pub deleted_at: Option<String>,
+    pub provenance: Value,
+    pub provenance_sha256: Option<String>,
+    pub provenance_signature: Option<String>,
+    pub latest_eval: Option<AdapterSummaryLatestEval>,
+    pub latest_redteam: Option<AdapterSummaryLatestRedteam>,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// AdapterList (see openapi.json)
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct AdapterList {
+    pub adapters: Option<Vec<AdapterSummary>>,
+    pub total: Option<i64>,
+    pub next_cursor: Option<String>,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// Adapter (see openapi.json)
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct Adapter {
+    pub id: Option<String>,
+    pub organization_id: Option<String>,
+    pub name: Option<String>,
+    pub display_name: Option<String>,
+    pub version: Option<String>,
+    pub foundation_model_ref: Option<String>,
+    pub task_classes: Value,
+    pub config: Value,
+    pub runtime_metrics: Value,
+    pub eval_metrics: Value,
+    pub eval_history: Value,
+    pub verifiable: Value,
+    pub status: Option<String>,
+    pub training_corpus_ref: Option<String>,
+    pub artifact_kind: Option<String>,
+    pub artifact_checksum: Option<String>,
+    pub signature: Option<String>,
+    pub parent_adapter_id: Option<String>,
+    pub promoted_by: Option<String>,
+    pub promoted_at: Option<String>,
+    pub evidence_ref: Option<String>,
+    pub created_at: Option<String>,
+    pub deleted_at: Option<String>,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// AdapterEvaluation (see openapi.json)
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct AdapterEvaluation {
+    pub id: Option<String>,
+    pub score_total: Value,
+    pub baseline_total: Value,
+    pub delta_vs_baseline: Value,
+    pub security_score: Value,
+    pub source: Option<String>,
+    pub created_at: Option<String>,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// AdapterEvaluationStatus (see openapi.json)
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct AdapterEvaluationStatus {
+    pub state: Option<String>,
+    pub done: Option<i64>,
+    pub total: Option<i64>,
+    pub on_worker: Option<bool>,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// AdapterGate (see openapi.json)
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct AdapterGate {
+    pub name: Option<String>,
+    pub passed: Option<bool>,
+    pub detail: Option<String>,
+    pub observed: Option<f64>,
+    pub threshold: Option<f64>,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// AdapterGates (see openapi.json)
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct AdapterGates {
+    pub target: Option<String>,
+    pub approved: Option<bool>,
+    pub gates: Option<Vec<AdapterGate>>,
+    pub reason: Option<String>,
+    /// Fields the server sent that this model does not name.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// TrainingJob (see openapi.json)
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct TrainingJob {
+    pub id: Option<String>,
+    pub organization_id: Option<String>,
+    pub dataset_id: Option<String>,
+    pub base_model: Option<String>,
+    pub adapter_name: Option<String>,
+    pub backend: Option<String>,
+    pub status: Option<String>,
+    pub claimed_by: Option<String>,
+    pub result_adapter_id: Option<String>,
+    pub error: Option<String>,
+    pub metrics: Value,
+    pub created_at: Option<String>,
+    pub started_at: Option<String>,
+    pub finished_at: Option<String>,
+    pub corpus_screen: Value,
     /// Fields the server sent that this model does not name.
     #[serde(flatten)]
     pub extra: Map<String, Value>,

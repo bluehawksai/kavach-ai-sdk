@@ -212,3 +212,75 @@ test("25 stream of a finished run with no events ends", async () => {
   assert.ok(l.filter((x) => x.path === "/api/v1/runs/r4/events").length <= 2);
   assert.ok(l.some((x) => x.method === "GET" && x.path === "/api/v1/runs/r4"));
 });
+test("26 mcp tools: discover, call, 423 and 502 not retried", async () => {
+  await reset();
+  assert.equal((await k.mcp.tools.discover("m1", { project_id: "p1", offset: 1 })).tools[0].name, "search");
+  const body = { project_id: "p1", tool_name: "search", schema_digest: "sha256:abc", arguments: { q: "x" } };
+  assert.equal((await k.mcp.tools.call("m1", body)).content[0].text, "found");
+  await assert.rejects(k.mcp.tools.call("locked", body), (e) => e instanceof ApprovalRequiredError && e.approvalId === "ap1");
+  await assert.rejects(k.mcp.tools.call("flaky", body), (e) => e.status === 502);
+  const l = await log();
+  for (const s of ["project_id=p1", "offset=1"]) assert.ok(l[0].query.includes(s), l[0].query);
+  assert.deepEqual([l[1].method, l[1].path, l[1].body], ["POST", "/api/v1/mcp-servers/m1/tools/call", body]);
+  assert.equal(l.filter((x) => x.path === "/api/v1/mcp-servers/locked/tools/call").length, 1);
+  assert.equal(l.filter((x) => x.path === "/api/v1/mcp-servers/flaky/tools/call").length, 1);
+});
+test("27 workflow authoring", async () => {
+  await reset();
+  const def = { name: "Intake", stages: [{ id: "s1", kind: "transform" }] };
+  assert.equal((await k.workflows.create(def)).id, "w2");
+  await k.workflows.update("w2", { description: "d" });
+  assert.equal((await k.workflows.validate("w2")).valid, true);
+  assert.equal((await k.workflows.versions.publish("w2", { change_note: "first" })).version_number, 1);
+  const ids = [];
+  for await (const v of paginate((cursor) => k.workflows.versions.list("w2", { limit: 1, cursor }), "versions")) ids.push(v.version_id);
+  assert.deepEqual(ids, ["v2", "v1"]);
+  assert.equal((await k.workflows.versions.get("w2", "v1")).version_number, 1);
+  assert.equal((await k.workflows.versions.activate("w2", "v1", { reason: "go" })).active_version_id, "v1");
+  const [c, u, , pub, p1, p2, , a] = await log();
+  assert.deepEqual([c.method, c.path, c.body], ["POST", "/api/v1/workflow_definitions", def]);
+  assert.deepEqual([u.method, u.body], ["PUT", { description: "d" }]);
+  assert.deepEqual(pub.body, { change_note: "first" });
+  for (const r of [c, u, pub, a]) assert.ok(r.headers["idempotency-key"]);
+  const q = [p1, p2].map((x) => new URLSearchParams(x.query));
+  assert.deepEqual(q.map((x) => [x.get("limit"), x.get("cursor")]), [["1", null], ["1", "vc2"]]);
+  assert.deepEqual([a.path, a.body], ["/api/v1/workflow_definitions/w2/versions/v1/activate", { reason: "go" }]);
+});
+test("28 model factory", async () => {
+  await reset();
+  assert.equal((await k.models.list()).items.length, 1);
+  assert.equal((await k.modelFactory.adapters.list()).adapters[0].id, "ad1");
+  assert.equal((await k.modelFactory.adapters.get("ad1")).status, "candidate");
+  assert.equal((await k.modelFactory.adapters.gates("ad1", { target: "promoted" })).approved, true);
+  assert.equal((await k.modelFactory.adapters.promote("ad1", { target: "promoted" })).to_status, "promoted");
+  assert.equal((await k.modelFactory.canaries.rollback("cn1", { reason: "bad" })).status, "rolled_back");
+  const l = await log();
+  assert.match(l[3].query, /target=promoted/);
+  assert.deepEqual(l[4].body, { target: "promoted" });
+  assert.deepEqual([l[5].path, l[5].body], ["/api/v1/keel/canaries/cn1/rollback", { reason: "bad" }]);
+});
+test("29 creative submit", async () => {
+  await reset();
+  const r = await k.creative.executions.submit("g1");
+  assert.deepEqual([r.id, r.status], ["e1", "queued"]);
+  let posts = await log();
+  assert.equal(posts.length, 2);
+  assert.ok(posts[0].headers["idempotency-key"]);
+  assert.equal(posts[0].headers["idempotency-key"], posts[1].headers["idempotency-key"]);
+  await reset();
+  await k.creative.executions.submit("g1", {}, { idempotencyKey: "k-1" });
+  posts = await log();
+  assert.deepEqual(posts.map((x) => x.headers["idempotency-key"]), ["k-1", "k-1"]);
+  await assert.rejects(k.creative.executions.submit("locked"), (e) => e instanceof ApprovalRequiredError && e.approvalId === "ap1");
+  await assert.rejects(k.creative.executions.submit("denied"), (e) => e instanceof PermissionDeniedError && e.code === "policy_denied");
+});
+test("30 creative cancel", async () => {
+  await reset();
+  const r = await k.creative.executions.cancel("e1");
+  assert.deepEqual([r.status, r.previous_status], ["cancelled", "running"]);
+  const [x] = await log();
+  assert.deepEqual([x.method, x.path], ["POST", "/api/v1/creative/executions/e1/cancel"]);
+});
+test("31 creative asset bytes", async () => {
+  assert.deepEqual([...(await k.creative.assets.content("as1"))], [0x89, 0x50, 0x4e, 0x47, 0, 1, 2, 0xff]);
+});

@@ -36,7 +36,7 @@ import java.util.function.Supplier;
  * }</pre>
  */
 public final class Kavach {
-    public static final String VERSION = "0.1.0";
+    public static final String VERSION = "0.2.0";
     public static final String DEFAULT_BASE_URL = "https://api.bluehawks.ai/api/v1";
     static final ObjectMapper JSON = new ObjectMapper();
     private static final Set<Integer> RETRY_STATUS = Set.of(429, 502, 503, 504);
@@ -556,6 +556,96 @@ public final class Kavach {
     public Brain brain() { return new Brain(); }
     public ApiKeys apiKeys() { return new ApiKeys(); }
     public ServiceGrants serviceGrants() { return new ServiceGrants(); }
+    public Mcp mcp() { return new Mcp(); }
+    /** The organisation's configured models. */
+    public Models.ListEnvelope<Models.ModelConfig> listModels(Integer limit, String cursor) { return Models.list(get("/llm-configs", cursor(limit, cursor)), Models.ModelConfig.class); }
+    public ModelFactory modelFactory() { return new ModelFactory(); }
+    public Creative creative() { return new Creative(); }
+
+    private static String orKey(String key) { return key != null ? key : UUID.randomUUID().toString(); }
+
+    private byte[] bytes(String path) {
+        try (InputStream in = send("GET", path, null, null, Map.of(), false).body()) {
+            return in.readAllBytes();
+        } catch (IOException e) {
+            throw new KavachException.Connection("reading the response failed: " + e.getMessage());
+        }
+    }
+
+    /** Tools of an approved MCP server, through Kavach's governed gateway. */
+    public final class Mcp {
+        /** A page of the server's tools. Filters: project_id, query, tool_name, offset (the previous page's next_offset). */
+        public Models.McpToolDiscovery discoverTools(String serverId, Map<String, ?> filters) {
+            return Models.as(Kavach.this.get("/mcp-servers/" + enc(serverId) + "/tools", filters), Models.McpToolDiscovery.class);
+        }
+        /**
+         * Call one tool (body: project_id, tool_name, schema_digest from discovery, arguments?). Never retried:
+         * a repeat could act twice. Throws {@link KavachException.ApprovalRequired} when policy needs a person.
+         */
+        public Models.McpToolCallResult callTool(String serverId, Object body) {
+            return Models.as(post("/mcp-servers/" + enc(serverId) + "/tools/call", body, null), Models.McpToolCallResult.class);
+        }
+    }
+
+    /** Trained adapters, their evaluations and promotion gates, and training jobs. */
+    public final class ModelFactory {
+        public Models.AdapterList listAdapters(Integer limit, String cursor) { return Models.as(Kavach.this.get("/keel/factory/adapters", cursor(limit, cursor)), Models.AdapterList.class); }
+        public Models.Adapter getAdapter(String id) { return Models.as(Kavach.this.get("/keel/factory/adapters/" + enc(id)), Models.Adapter.class); }
+        public Models.ListEnvelope<Models.AdapterEvaluation> adapterEvaluations(String id) { return Models.list(Kavach.this.get("/keel/factory/adapters/" + enc(id) + "/history"), Models.AdapterEvaluation.class); }
+        public Models.AdapterEvaluationStatus adapterEvaluationStatus(String id) { return Models.as(Kavach.this.get("/keel/factory/adapters/" + enc(id) + "/eval"), Models.AdapterEvaluationStatus.class); }
+        /** The promotion gates for {@code target} (candidate or promoted; null means promoted). */
+        public Models.AdapterGates adapterGates(String id, String target) {
+            Map<String, Object> q = new LinkedHashMap<>();
+            q.put("target", target);
+            return Models.as(Kavach.this.get("/keel/factory/adapters/" + enc(id) + "/gates", q), Models.AdapterGates.class);
+        }
+        /** Org admin. Promotes when the gates pass; promoting a promoted adapter is 409. Not retried. */
+        public Models.AdapterPromotion promoteAdapter(String id, String target) {
+            ObjectNode body = JSON.createObjectNode();
+            if (target != null) body.put("target", target);
+            return Models.as(post("/keel/factory/adapters/" + enc(id) + "/promote", body, null), Models.AdapterPromotion.class);
+        }
+        /** Org admin. Ends an active canary; a repeat changes nothing. {@code reason} may be null. */
+        public Models.CanaryRollback rollbackCanary(String id, String reason) {
+            ObjectNode body = JSON.createObjectNode();
+            if (reason != null) body.put("reason", reason);
+            return Models.as(post("/keel/canaries/" + enc(id) + "/rollback", body, null), Models.CanaryRollback.class);
+        }
+        public Models.ListEnvelope<Models.TrainingJob> listJobs(Integer limit, String cursor) { return Models.list(Kavach.this.get("/keel/factory/jobs", cursor(limit, cursor)), Models.TrainingJob.class); }
+        public Models.TrainingJob getJob(String id) { return Models.as(Kavach.this.get("/keel/factory/jobs/" + enc(id)), Models.TrainingJob.class); }
+    }
+
+    /** Creative graphs, their governed executions and output assets. */
+    public final class Creative {
+        public Models.CreativeNodeCatalog nodes() { return Models.as(Kavach.this.get("/creative/nodes"), Models.CreativeNodeCatalog.class); }
+        /** Compile a document (body: document, e.g. a ComfyUI export) without saving it. */
+        public Models.CreativeGraphCompiled compileGraph(Object body) { return Models.as(post("/creative/graphs/compile", body, null), Models.CreativeGraphCompiled.class); }
+        /** Save a document as a graph (body: project_id, name, document). */
+        public Models.CreativeGraphImported importGraph(Object body) { return Models.as(post("/creative/graphs", body, null), Models.CreativeGraphImported.class); }
+        public Models.ListEnvelope<Models.CreativeGraphSummary> listGraphs(String projectId, Integer limit, String cursor) {
+            Map<String, Object> q = cursor(limit, cursor);
+            q.put("project_id", projectId);
+            return Models.list(Kavach.this.get("/creative/graphs", q), Models.CreativeGraphSummary.class);
+        }
+        public Models.CreativeGraph getGraph(String id) { return Models.as(Kavach.this.get("/creative/graphs/" + enc(id)), Models.CreativeGraph.class); }
+        /**
+         * Queue an execution of the graph ({@code body} may be null). Retries reuse one Idempotency-Key (generated
+         * when null). Throws {@link KavachException.ApprovalRequired} (423) or a 403 {@code policy_denied}, as {@code agents().run} does.
+         */
+        public Models.CreativeExecutionSubmitted submitExecution(String graphId, Object body, String idempotencyKey) {
+            return Models.as(post("/creative/graphs/" + enc(graphId) + "/executions", body, orKey(idempotencyKey)), Models.CreativeExecutionSubmitted.class);
+        }
+        /** Filters: project_id (required), graph_id, status, limit, cursor. */
+        public Models.ListEnvelope<Models.CreativeExecutionSummary> listExecutions(Map<String, ?> filters) {
+            return Models.list(Kavach.this.get("/creative/executions", filters), Models.CreativeExecutionSummary.class);
+        }
+        public Models.CreativeExecution getExecution(String id) { return Models.as(Kavach.this.get("/creative/executions/" + enc(id)), Models.CreativeExecution.class); }
+        public Models.CreativeExecutionCancelResult cancelExecution(String id) {
+            return Models.as(post("/creative/executions/" + enc(id) + "/cancel", null, null), Models.CreativeExecutionCancelResult.class);
+        }
+        /** The asset's bytes (image, audio or video, at most 16 MiB). */
+        public byte[] assetContent(String id) { return bytes("/creative/assets/" + enc(id) + "/content"); }
+    }
 
     /** Project-scoped grants for service identities (org admin). */
     public final class ServiceGrants {
@@ -585,6 +675,40 @@ public final class Kavach {
          */
         public Models.WorkflowRunStarted run(String id, Object body, String idempotencyKey) {
             return Models.as(post("/workflow_definitions/" + enc(id) + "/run", body, idempotencyKey != null ? idempotencyKey : UUID.randomUUID().toString()), Models.WorkflowRunStarted.class);
+        }
+        /** Create a workflow definition (body: name, stages, description?), a draft until a version is published. A key is generated when null. */
+        public Models.WorkflowCreated create(Object body, String idempotencyKey) {
+            return Models.as(post("/workflow_definitions", body, orKey(idempotencyKey)), Models.WorkflowCreated.class);
+        }
+        /** Replace the fields given. A key is generated when null. */
+        public Models.WorkflowUpdated update(String id, Object body, String idempotencyKey) {
+            return Models.as(request("PUT", "/workflow_definitions/" + enc(id), null, body, orKey(idempotencyKey)), Models.WorkflowUpdated.class);
+        }
+        /** Run the publish checks without publishing; a body with {@code stages} checks a draft (null checks the saved one). */
+        public Models.WorkflowValidation validate(String id, Object body) {
+            return Models.as(post("/workflow_definitions/" + enc(id) + "/validate", body, null), Models.WorkflowValidation.class);
+        }
+        public WorkflowVersions versions() { return new WorkflowVersions(); }
+    }
+
+    /** Immutable versions of a workflow definition. */
+    public final class WorkflowVersions {
+        /** Publish the saved definition (body: activate?, change_note?; null for defaults). A key is generated when null. */
+        public Models.WorkflowVersionPublished publish(String workflowId, Object body, String idempotencyKey) {
+            return Models.as(post("/workflow_definitions/" + enc(workflowId) + "/versions", body, orKey(idempotencyKey)), Models.WorkflowVersionPublished.class);
+        }
+        /** Versions, newest first; walk them with {@code Kavach.paginate(c -> versions().list(id, 100, c), p -> p.versions, p -> p.nextCursor)}. */
+        public Models.WorkflowVersionList list(String workflowId, Integer limit, String cursor) {
+            return Models.as(Kavach.this.get("/workflow_definitions/" + enc(workflowId) + "/versions", cursor(limit, cursor)), Models.WorkflowVersionList.class);
+        }
+        public Models.WorkflowVersion get(String workflowId, String versionId) {
+            return Models.as(Kavach.this.get("/workflow_definitions/" + enc(workflowId) + "/versions/" + enc(versionId)), Models.WorkflowVersion.class);
+        }
+        /** Make a published version the one runs execute; {@code reason} may be null. A key is generated when null. */
+        public Models.WorkflowVersionActivated activate(String workflowId, String versionId, String reason, String idempotencyKey) {
+            ObjectNode body = JSON.createObjectNode();
+            if (reason != null) body.put("reason", reason);
+            return Models.as(post("/workflow_definitions/" + enc(workflowId) + "/versions/" + enc(versionId) + "/activate", body, orKey(idempotencyKey)), Models.WorkflowVersionActivated.class);
         }
     }
 

@@ -378,3 +378,176 @@ def test_25_finished_run_stream_ends_async():
             assert [e async for e in a.runs.events("r4")] == []
         _check_25(t0)
     asyncio.run(go())
+
+
+# v0.2 scenarios 26-31: each runs the same calls through Kavach and AsyncKavach.
+MCP_CALL = {"project_id": "p1", "tool_name": "search", "schema_digest": "sha256:abc", "arguments": {"q": "x"}}
+WF_DEF = {"name": "Intake", "stages": [{"id": "s1", "kind": "transform"}]}
+
+
+def _check_26():
+    lg = log()
+    assert "project_id=p1" in lg[0]["query"] and "offset=1" in lg[0]["query"]
+    assert (lg[1]["method"], lg[1]["path"], lg[1]["body"]) == ("POST", "/api/v1/mcp-servers/m1/tools/call", MCP_CALL)
+    assert len([x for x in lg if x["path"] == "/api/v1/mcp-servers/locked/tools/call"]) == 1
+    assert len([x for x in lg if x["path"] == "/api/v1/mcp-servers/flaky/tools/call"]) == 1
+
+
+def test_26_mcp_tools(k):
+    assert k.mcp.tools.discover("m1", project_id="p1", offset=1)["tools"][0]["name"] == "search"
+    assert k.mcp.tools.call("m1", **MCP_CALL)["content"][0]["text"] == "found"
+    with pytest.raises(ApprovalRequiredError) as e:
+        k.mcp.tools.call("locked", **MCP_CALL)
+    assert e.value.approval_id == "ap1"
+    with pytest.raises(kavach_ai_sdk.KavachError) as e:
+        k.mcp.tools.call("flaky", **MCP_CALL)
+    assert e.value.status == 502
+    _check_26()
+
+
+def test_26_mcp_tools_async():
+    async def go():
+        httpx.post(f"{BASE}/__reset")
+        async with AsyncKavach("bsk_test", base_url=f"{BASE}/api/v1") as a:
+            assert (await a.mcp.tools.discover("m1", project_id="p1", offset=1))["tools"][0]["name"] == "search"
+            assert (await a.mcp.tools.call("m1", **MCP_CALL))["content"][0]["text"] == "found"
+            with pytest.raises(ApprovalRequiredError):
+                await a.mcp.tools.call("locked", **MCP_CALL)
+            with pytest.raises(kavach_ai_sdk.KavachError) as e:
+                await a.mcp.tools.call("flaky", **MCP_CALL)
+            assert e.value.status == 502
+        _check_26()
+    asyncio.run(go())
+
+
+def _check_27():
+    from urllib.parse import parse_qs
+    c, u, _, pub, p1, p2, _, a = log()
+    assert (c["method"], c["path"], c["body"]) == ("POST", "/api/v1/workflow_definitions", WF_DEF)
+    assert (u["method"], u["body"]) == ("PUT", {"description": "d"})
+    assert pub["body"] == {"change_note": "first"}
+    assert all(r["headers"].get("idempotency-key") for r in (c, u, pub, a))
+    qs = [parse_qs(x["query"].lstrip("?")) for x in (p1, p2)]
+    assert [(q.get("limit"), q.get("cursor")) for q in qs] == [(["1"], None), (["1"], ["vc2"])]
+    assert (a["path"], a["body"]) == ("/api/v1/workflow_definitions/w2/versions/v1/activate", {"reason": "go"})
+
+
+def test_27_workflow_authoring(k):
+    assert k.workflows.create(**WF_DEF)["id"] == "w2"
+    k.workflows.update("w2", description="d")
+    assert k.workflows.validate("w2")["valid"] is True
+    assert k.workflows.versions.publish("w2", change_note="first")["version_number"] == 1
+    assert [v["version_id"] for v in paginate(lambda c: k.workflows.versions.list("w2", limit=1, cursor=c), "versions")] == ["v2", "v1"]
+    assert k.workflows.versions.get("w2", "v1")["version_number"] == 1
+    assert k.workflows.versions.activate("w2", "v1", reason="go")["active_version_id"] == "v1"
+    _check_27()
+
+
+def test_27_workflow_authoring_async():
+    async def go():
+        httpx.post(f"{BASE}/__reset")
+        async with AsyncKavach("bsk_test", base_url=f"{BASE}/api/v1") as a:
+            assert (await a.workflows.create(**WF_DEF))["id"] == "w2"
+            await a.workflows.update("w2", description="d")
+            assert (await a.workflows.validate("w2"))["valid"] is True
+            assert (await a.workflows.versions.publish("w2", change_note="first"))["version_number"] == 1
+            assert [v["version_id"] async for v in apaginate(lambda c: a.workflows.versions.list("w2", limit=1, cursor=c), "versions")] == ["v2", "v1"]
+            assert (await a.workflows.versions.get("w2", "v1"))["version_number"] == 1
+            assert (await a.workflows.versions.activate("w2", "v1", reason="go"))["active_version_id"] == "v1"
+        _check_27()
+    asyncio.run(go())
+
+
+def _check_28():
+    lg = log()
+    assert "target=promoted" in lg[3]["query"]
+    assert lg[4]["body"] == {"target": "promoted"}
+    assert (lg[5]["path"], lg[5]["body"]) == ("/api/v1/keel/canaries/cn1/rollback", {"reason": "bad"})
+
+
+def test_28_model_factory(k):
+    assert len(k.models.list()["items"]) == 1
+    assert k.model_factory.adapters.list()["adapters"][0]["id"] == "ad1"
+    assert k.model_factory.adapters.get("ad1")["status"] == "candidate"
+    assert k.model_factory.adapters.gates("ad1", target="promoted")["approved"] is True
+    assert k.model_factory.adapters.promote("ad1", target="promoted")["to_status"] == "promoted"
+    assert k.model_factory.canaries.rollback("cn1", reason="bad")["status"] == "rolled_back"
+    _check_28()
+
+
+def test_28_model_factory_async():
+    async def go():
+        httpx.post(f"{BASE}/__reset")
+        async with AsyncKavach("bsk_test", base_url=f"{BASE}/api/v1") as a:
+            assert len((await a.models.list())["items"]) == 1
+            assert (await a.model_factory.adapters.list())["adapters"][0]["id"] == "ad1"
+            assert (await a.model_factory.adapters.get("ad1"))["status"] == "candidate"
+            assert (await a.model_factory.adapters.gates("ad1", target="promoted"))["approved"] is True
+            assert (await a.model_factory.adapters.promote("ad1", target="promoted"))["to_status"] == "promoted"
+            assert (await a.model_factory.canaries.rollback("cn1", reason="bad"))["status"] == "rolled_back"
+        _check_28()
+    asyncio.run(go())
+
+
+def _keys():
+    return [x["headers"].get("idempotency-key") for x in log()]
+
+
+def test_29_creative_submit(k):
+    r = k.creative.executions.submit("g1")
+    assert (r["id"], r["status"]) == ("e1", "queued")
+    keys = _keys()
+    assert len(keys) == 2 and keys[0] and keys[0] == keys[1]
+    httpx.post(f"{BASE}/__reset")
+    k.creative.executions.submit("g1", idempotency_key="k-1")
+    assert _keys() == ["k-1", "k-1"]
+    with pytest.raises(ApprovalRequiredError) as e:
+        k.creative.executions.submit("locked")
+    assert e.value.approval_id == "ap1"
+    with pytest.raises(PermissionDeniedError) as e:
+        k.creative.executions.submit("denied")
+    assert e.value.code == "policy_denied"
+
+
+def test_29_creative_submit_async():
+    async def go():
+        httpx.post(f"{BASE}/__reset")
+        async with AsyncKavach("bsk_test", base_url=f"{BASE}/api/v1") as a:
+            assert (await a.creative.executions.submit("g1"))["status"] == "queued"
+            keys = _keys()
+            assert len(keys) == 2 and keys[0] and keys[0] == keys[1]
+            httpx.post(f"{BASE}/__reset")
+            await a.creative.executions.submit("g1", idempotency_key="k-1")
+            assert _keys() == ["k-1", "k-1"]
+            with pytest.raises(ApprovalRequiredError):
+                await a.creative.executions.submit("locked")
+            with pytest.raises(PermissionDeniedError):
+                await a.creative.executions.submit("denied")
+    asyncio.run(go())
+
+
+def test_30_creative_cancel(k):
+    r = k.creative.executions.cancel("e1")
+    assert (r["status"], r["previous_status"]) == ("cancelled", "running")
+    assert (log()[0]["method"], log()[0]["path"]) == ("POST", "/api/v1/creative/executions/e1/cancel")
+
+
+def test_30_creative_cancel_async():
+    async def go():
+        async with AsyncKavach("bsk_test", base_url=f"{BASE}/api/v1") as a:
+            assert (await a.creative.executions.cancel("e1"))["status"] == "cancelled"
+    asyncio.run(go())
+
+
+ASSET = bytes([0x89, 0x50, 0x4E, 0x47, 0, 1, 2, 0xFF])
+
+
+def test_31_creative_asset_bytes(k):
+    assert k.creative.assets.content("as1") == ASSET
+
+
+def test_31_creative_asset_bytes_async():
+    async def go():
+        async with AsyncKavach("bsk_test", base_url=f"{BASE}/api/v1") as a:
+            assert await a.creative.assets.content("as1") == ASSET
+    asyncio.run(go())

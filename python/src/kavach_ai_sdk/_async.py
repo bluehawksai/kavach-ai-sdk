@@ -28,6 +28,7 @@ class AsyncKavach(c.Kavach):
         self.runs = _AsyncRuns(self)
         self.artifacts = _AsyncArtifacts(self)
         self.governance.approvals = _AsyncApprovals(self)
+        self.creative.assets = _AsyncCreativeAssets(self)
 
     async def aclose(self) -> None:
         await self._http.aclose()  # type: ignore[attr-defined]
@@ -147,3 +148,8 @@ class _AsyncApprovals(c._Approvals):
             if time.monotonic() > deadline:
                 raise KavachError("timed out waiting for approval", code="approval_wait_timeout", body=a)
             await asyncio.sleep(interval)
+
+
+class _AsyncCreativeAssets(c._CreativeAssets):
+    async def content(self, asset_id: str) -> bytes:  # type: ignore[override]
+        return (await self._c._send("GET", f"/creative/assets/{c._q(asset_id)}/content")).content  # type: ignore[misc]

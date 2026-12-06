@@ -41,12 +41,14 @@ type Paged[T any] interface {
 	NextPage() string
 }
 
-func (e *ListEnvelope[T]) PageItems() []T                  { return e.Items }
-func (e *ListEnvelope[T]) NextPage() string                { return deref(e.NextCursor) }
-func (w *WorkflowList) PageItems() []Workflow              { return w.Workflows }
-func (w *WorkflowList) NextPage() string                   { return deref(w.NextCursor) }
-func (w *WorkflowRunList) PageItems() []WorkflowRunSummary { return w.Runs }
-func (w *WorkflowRunList) NextPage() string                { return deref(w.NextCursor) }
+func (e *ListEnvelope[T]) PageItems() []T                          { return e.Items }
+func (e *ListEnvelope[T]) NextPage() string                        { return deref(e.NextCursor) }
+func (w *WorkflowList) PageItems() []Workflow                      { return w.Workflows }
+func (w *WorkflowList) NextPage() string                           { return deref(w.NextCursor) }
+func (w *WorkflowRunList) PageItems() []WorkflowRunSummary         { return w.Runs }
+func (w *WorkflowRunList) NextPage() string                        { return deref(w.NextCursor) }
+func (w *WorkflowVersionList) PageItems() []WorkflowVersionSummary { return w.Versions }
+func (w *WorkflowVersionList) NextPage() string                    { return w.NextCursor }
 
 func deref(s *string) string {
 	if s == nil {

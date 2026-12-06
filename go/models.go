@@ -1101,6 +1101,27 @@ func (m *WorkflowList) UnmarshalJSON(b []byte) error {
 	return json.Unmarshal(b, &m.Raw)
 }
 
+// WorkflowCreated: WorkflowCreated (see openapi.json)
+// Raw holds every field the server sent.
+type WorkflowCreated struct {
+	ID          string `json:"id"`
+	OrgID       string `json:"org_id"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Stages      []any  `json:"stages"`
+	CreatedAt   string `json:"created_at"`
+	UpdatedAt   string `json:"updated_at"`
+	Raw         M      `json:"-"`
+}
+
+func (m *WorkflowCreated) UnmarshalJSON(b []byte) error {
+	type plain WorkflowCreated
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
 // WorkflowDefinitionCanary: WorkflowDefinitionCanary (see openapi.json)
 // Raw holds every field the server sent.
 type WorkflowDefinitionCanary struct {
@@ -1146,6 +1167,38 @@ type WorkflowDefinition struct {
 
 func (m *WorkflowDefinition) UnmarshalJSON(b []byte) error {
 	type plain WorkflowDefinition
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
+// WorkflowUpdated: WorkflowUpdated (see openapi.json)
+// Raw holds every field the server sent.
+type WorkflowUpdated struct {
+	ID              string  `json:"id"`
+	OrgID           string  `json:"org_id"`
+	Name            string  `json:"name"`
+	Description     string  `json:"description"`
+	Stages          []any   `json:"stages"`
+	CreatedAt       string  `json:"created_at"`
+	UpdatedAt       string  `json:"updated_at"`
+	Nodes           []any   `json:"nodes"`
+	Edges           []any   `json:"edges"`
+	ProjectID       *string `json:"project_id"`
+	Status          *string `json:"status"`
+	LatestVersion   *int64  `json:"latest_version"`
+	Settings        any     `json:"settings"`
+	ActiveVersionID *string `json:"active_version_id"`
+	ActiveVersion   *int64  `json:"active_version"`
+	LatestVersionID *string `json:"latest_version_id"`
+	ActivatedAt     *string `json:"activated_at"`
+	Canary          any     `json:"canary"`
+	Raw             M       `json:"-"`
+}
+
+func (m *WorkflowUpdated) UnmarshalJSON(b []byte) error {
+	type plain WorkflowUpdated
 	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
 		return err
 	}
@@ -1594,6 +1647,880 @@ type ServiceGrant struct {
 
 func (m *ServiceGrant) UnmarshalJSON(b []byte) error {
 	type plain ServiceGrant
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
+// CreativeNodeCategory: CreativeNodeCategory (see openapi.json)
+// Raw holds every field the server sent.
+type CreativeNodeCategory struct {
+	Group    string  `json:"group"`
+	Subgroup *string `json:"subgroup"`
+	Raw      M       `json:"-"`
+}
+
+func (m *CreativeNodeCategory) UnmarshalJSON(b []byte) error {
+	type plain CreativeNodeCategory
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
+// CreativeNodeParams: CreativeNodeParams (see openapi.json)
+// Raw holds every field the server sent.
+type CreativeNodeParams struct {
+	Params []M `json:"params"`
+	Raw    M   `json:"-"`
+}
+
+func (m *CreativeNodeParams) UnmarshalJSON(b []byte) error {
+	type plain CreativeNodeParams
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
+// CreativeNode: CreativeNode (see openapi.json)
+// Raw holds every field the server sent.
+type CreativeNode struct {
+	TypeID      string                `json:"type_id"`
+	Version     string                `json:"version"`
+	DisplayName string                `json:"display_name"`
+	Category    *CreativeNodeCategory `json:"category"`
+	Description *string               `json:"description"`
+	Inputs      []M                   `json:"inputs"`
+	Outputs     []M                   `json:"outputs"`
+	Params      *CreativeNodeParams   `json:"params"`
+	Raw         M                     `json:"-"`
+}
+
+func (m *CreativeNode) UnmarshalJSON(b []byte) error {
+	type plain CreativeNode
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
+// CreativeNodeCatalog: CreativeNodeCatalog (see openapi.json)
+// Raw holds every field the server sent.
+type CreativeNodeCatalog struct {
+	Nodes []CreativeNode `json:"nodes"`
+	Raw   M              `json:"-"`
+}
+
+func (m *CreativeNodeCatalog) UnmarshalJSON(b []byte) error {
+	type plain CreativeNodeCatalog
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
+// CreativeGraphCompiled: CreativeGraphCompiled (see openapi.json)
+// Raw holds every field the server sent.
+type CreativeGraphCompiled struct {
+	SourceFormat  string  `json:"source_format"`
+	ImportOutcome string  `json:"import_outcome"`
+	Executable    bool    `json:"executable"`
+	PlanDigest    *string `json:"plan_digest"`
+	NodeCount     int64   `json:"node_count"`
+	ImportReport  M       `json:"import_report"`
+	Graph         M       `json:"graph"`
+	Raw           M       `json:"-"`
+}
+
+func (m *CreativeGraphCompiled) UnmarshalJSON(b []byte) error {
+	type plain CreativeGraphCompiled
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
+// CreativeGraphImported: CreativeGraphImported (see openapi.json)
+// Raw holds every field the server sent.
+type CreativeGraphImported struct {
+	SourceFormat  string  `json:"source_format"`
+	ImportOutcome string  `json:"import_outcome"`
+	Executable    bool    `json:"executable"`
+	PlanDigest    *string `json:"plan_digest"`
+	NodeCount     int64   `json:"node_count"`
+	ImportReport  M       `json:"import_report"`
+	ID            string  `json:"id"`
+	ProjectID     string  `json:"project_id"`
+	Name          string  `json:"name"`
+	Raw           M       `json:"-"`
+}
+
+func (m *CreativeGraphImported) UnmarshalJSON(b []byte) error {
+	type plain CreativeGraphImported
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
+// CreativeGraphSummary: CreativeGraphSummary (see openapi.json)
+// Raw holds every field the server sent.
+type CreativeGraphSummary struct {
+	ID            string  `json:"id"`
+	Name          string  `json:"name"`
+	SourceFormat  string  `json:"source_format"`
+	ImportOutcome string  `json:"import_outcome"`
+	Executable    bool    `json:"executable"`
+	NodeCount     int64   `json:"node_count"`
+	CreatedAt     string  `json:"created_at"`
+	LastRunAt     *string `json:"last_run_at"`
+	Raw           M       `json:"-"`
+}
+
+func (m *CreativeGraphSummary) UnmarshalJSON(b []byte) error {
+	type plain CreativeGraphSummary
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
+// CreativeGraph: CreativeGraph (see openapi.json)
+// Raw holds every field the server sent.
+type CreativeGraph struct {
+	ID            string `json:"id"`
+	ProjectID     string `json:"project_id"`
+	Name          string `json:"name"`
+	SourceFormat  string `json:"source_format"`
+	ImportOutcome string `json:"import_outcome"`
+	Document      M      `json:"document"`
+	Raw           M      `json:"-"`
+}
+
+func (m *CreativeGraph) UnmarshalJSON(b []byte) error {
+	type plain CreativeGraph
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
+// CreativeExecutionSubmitted: CreativeExecutionSubmitted (see openapi.json)
+// Raw holds every field the server sent.
+type CreativeExecutionSubmitted struct {
+	ID               string  `json:"id"`
+	Status           string  `json:"status"`
+	Detail           *string `json:"detail"`
+	IdempotentReplay *bool   `json:"idempotent_replay"`
+	Raw              M       `json:"-"`
+}
+
+func (m *CreativeExecutionSubmitted) UnmarshalJSON(b []byte) error {
+	type plain CreativeExecutionSubmitted
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
+// CreativeExecutionSummary: CreativeExecutionSummary (see openapi.json)
+// Raw holds every field the server sent.
+type CreativeExecutionSummary struct {
+	ID           string  `json:"id"`
+	GraphID      string  `json:"graph_id"`
+	ProjectID    string  `json:"project_id"`
+	Status       string  `json:"status"`
+	PlanDigest   string  `json:"plan_digest"`
+	Attempt      int64   `json:"attempt"`
+	ErrorCode    *string `json:"error_code"`
+	ErrorMessage *string `json:"error_message"`
+	CreatedAt    string  `json:"created_at"`
+	StartedAt    *string `json:"started_at"`
+	EndedAt      *string `json:"ended_at"`
+	Raw          M       `json:"-"`
+}
+
+func (m *CreativeExecutionSummary) UnmarshalJSON(b []byte) error {
+	type plain CreativeExecutionSummary
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
+// CreativeExecutionEvent: CreativeExecutionEvent (see openapi.json)
+// Raw holds every field the server sent.
+type CreativeExecutionEvent struct {
+	Kind    string  `json:"kind"`
+	Node    *string `json:"node"`
+	Payload M       `json:"payload"`
+	At      string  `json:"at"`
+	Raw     M       `json:"-"`
+}
+
+func (m *CreativeExecutionEvent) UnmarshalJSON(b []byte) error {
+	type plain CreativeExecutionEvent
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
+// CreativeExecutionAsset: CreativeExecutionAsset (see openapi.json)
+// Raw holds every field the server sent.
+type CreativeExecutionAsset struct {
+	ID             string `json:"id"`
+	Node           string `json:"node"`
+	AssetType      string `json:"asset_type"`
+	MimeType       string `json:"mime_type"`
+	ByteSize       int64  `json:"byte_size"`
+	ChecksumSHA256 string `json:"checksum_sha256"`
+	Width          *int64 `json:"width"`
+	Height         *int64 `json:"height"`
+	CreatedAt      string `json:"created_at"`
+	Raw            M      `json:"-"`
+}
+
+func (m *CreativeExecutionAsset) UnmarshalJSON(b []byte) error {
+	type plain CreativeExecutionAsset
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
+// CreativeExecution: CreativeExecution (see openapi.json)
+// Raw holds every field the server sent.
+type CreativeExecution struct {
+	ID           string                   `json:"id"`
+	GraphID      string                   `json:"graph_id"`
+	ProjectID    string                   `json:"project_id"`
+	Status       string                   `json:"status"`
+	PlanDigest   string                   `json:"plan_digest"`
+	Attempt      int64                    `json:"attempt"`
+	ErrorCode    *string                  `json:"error_code"`
+	ErrorMessage *string                  `json:"error_message"`
+	CreatedAt    string                   `json:"created_at"`
+	StartedAt    *string                  `json:"started_at"`
+	EndedAt      *string                  `json:"ended_at"`
+	Events       []CreativeExecutionEvent `json:"events"`
+	Assets       []CreativeExecutionAsset `json:"assets"`
+	Raw          M                        `json:"-"`
+}
+
+func (m *CreativeExecution) UnmarshalJSON(b []byte) error {
+	type plain CreativeExecution
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
+// CreativeExecutionCancelResult: CreativeExecutionCancelResult (see openapi.json)
+// Raw holds every field the server sent.
+type CreativeExecutionCancelResult struct {
+	ID             string `json:"id"`
+	Status         string `json:"status"`
+	PreviousStatus string `json:"previous_status"`
+	Raw            M      `json:"-"`
+}
+
+func (m *CreativeExecutionCancelResult) UnmarshalJSON(b []byte) error {
+	type plain CreativeExecutionCancelResult
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
+// AdapterPromotionReport: AdapterPromotionReport (see openapi.json)
+// Raw holds every field the server sent.
+type AdapterPromotionReport struct {
+	Target   *string `json:"target"`
+	Approved *bool   `json:"approved"`
+	Gates    []M     `json:"gates"`
+	Reason   *string `json:"reason"`
+	Raw      M       `json:"-"`
+}
+
+func (m *AdapterPromotionReport) UnmarshalJSON(b []byte) error {
+	type plain AdapterPromotionReport
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
+// AdapterPromotion: AdapterPromotion (see openapi.json)
+// Raw holds every field the server sent.
+type AdapterPromotion struct {
+	PromotionRunID   string                  `json:"promotion_run_id"`
+	AdapterID        string                  `json:"adapter_id"`
+	FromStatus       string                  `json:"from_status"`
+	ToStatus         string                  `json:"to_status"`
+	Approved         bool                    `json:"approved"`
+	Report           *AdapterPromotionReport `json:"report"`
+	ProductionEffect string                  `json:"production_effect"`
+	Raw              M                       `json:"-"`
+}
+
+func (m *AdapterPromotion) UnmarshalJSON(b []byte) error {
+	type plain AdapterPromotion
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
+// CanaryRollback: CanaryRollback (see openapi.json)
+// Raw holds every field the server sent.
+type CanaryRollback struct {
+	Status   string `json:"status"`
+	CanaryID string `json:"canary_id"`
+	Raw      M      `json:"-"`
+}
+
+func (m *CanaryRollback) UnmarshalJSON(b []byte) error {
+	type plain CanaryRollback
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
+// WorkflowValidationKind: WorkflowValidationKind (see openapi.json)
+// Raw holds every field the server sent.
+type WorkflowValidationKind struct {
+	ID   string `json:"id"`
+	Kind string `json:"kind"`
+	Raw  M      `json:"-"`
+}
+
+func (m *WorkflowValidationKind) UnmarshalJSON(b []byte) error {
+	type plain WorkflowValidationKind
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
+// WorkflowValidationProblem: WorkflowValidationProblem (see openapi.json)
+// Raw holds every field the server sent.
+type WorkflowValidationProblem struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+	Raw     M      `json:"-"`
+}
+
+func (m *WorkflowValidationProblem) UnmarshalJSON(b []byte) error {
+	type plain WorkflowValidationProblem
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
+// WorkflowValidation: WorkflowValidation (see openapi.json)
+// Raw holds every field the server sent.
+type WorkflowValidation struct {
+	Valid              bool                        `json:"valid"`
+	Stages             *int64                      `json:"stages"`
+	AgentStages        *int64                      `json:"agent_stages"`
+	Kinds              []WorkflowValidationKind    `json:"kinds"`
+	Settings           any                         `json:"settings"`
+	ReplayUnsafeStages any                         `json:"replay_unsafe_stages"`
+	Problems           []WorkflowValidationProblem `json:"problems"`
+	Raw                M                           `json:"-"`
+}
+
+func (m *WorkflowValidation) UnmarshalJSON(b []byte) error {
+	type plain WorkflowValidation
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
+// WorkflowVersionPublished: WorkflowVersionPublished (see openapi.json)
+// Raw holds every field the server sent.
+type WorkflowVersionPublished struct {
+	VersionID     string `json:"version_id"`
+	VersionNumber int64  `json:"version_number"`
+	Status        string `json:"status"`
+	Active        bool   `json:"active"`
+	Raw           M      `json:"-"`
+}
+
+func (m *WorkflowVersionPublished) UnmarshalJSON(b []byte) error {
+	type plain WorkflowVersionPublished
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
+// WorkflowVersionSummary: WorkflowVersionSummary (see openapi.json)
+// Raw holds every field the server sent.
+type WorkflowVersionSummary struct {
+	VersionID        string  `json:"version_id"`
+	VersionNumber    int64   `json:"version_number"`
+	ChangeNote       *string `json:"change_note"`
+	CreatedBy        *string `json:"created_by"`
+	CreatedAt        string  `json:"created_at"`
+	DefinitionSHA256 *string `json:"definition_sha256"`
+	Active           bool    `json:"active"`
+	Runs             int64   `json:"runs"`
+	Raw              M       `json:"-"`
+}
+
+func (m *WorkflowVersionSummary) UnmarshalJSON(b []byte) error {
+	type plain WorkflowVersionSummary
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
+// WorkflowActivation: WorkflowActivation (see openapi.json)
+// Raw holds every field the server sent.
+type WorkflowActivation struct {
+	Action            string  `json:"action"`
+	VersionID         *string `json:"version_id"`
+	PreviousVersionID *string `json:"previous_version_id"`
+	ActorUserID       *string `json:"actor_user_id"`
+	Reason            *string `json:"reason"`
+	CreatedAt         string  `json:"created_at"`
+	Raw               M       `json:"-"`
+}
+
+func (m *WorkflowActivation) UnmarshalJSON(b []byte) error {
+	type plain WorkflowActivation
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
+// WorkflowVersionList: WorkflowVersionList (see openapi.json)
+// Raw holds every field the server sent.
+type WorkflowVersionList struct {
+	Versions    []WorkflowVersionSummary `json:"versions"`
+	Activations []WorkflowActivation     `json:"activations"`
+	NextCursor  string                   `json:"next_cursor"`
+	Raw         M                        `json:"-"`
+}
+
+func (m *WorkflowVersionList) UnmarshalJSON(b []byte) error {
+	type plain WorkflowVersionList
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
+// WorkflowVersion: WorkflowVersion (see openapi.json)
+// Raw holds every field the server sent.
+type WorkflowVersion struct {
+	VersionID        string  `json:"version_id"`
+	VersionNumber    int64   `json:"version_number"`
+	Definition       any     `json:"definition"`
+	DefinitionSHA256 *string `json:"definition_sha256"`
+	CreatedAt        string  `json:"created_at"`
+	Raw              M       `json:"-"`
+}
+
+func (m *WorkflowVersion) UnmarshalJSON(b []byte) error {
+	type plain WorkflowVersion
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
+// WorkflowVersionActivated: WorkflowVersionActivated (see openapi.json)
+// Raw holds every field the server sent.
+type WorkflowVersionActivated struct {
+	ActiveVersionID string `json:"active_version_id"`
+	ActiveVersion   int64  `json:"active_version"`
+	Raw             M      `json:"-"`
+}
+
+func (m *WorkflowVersionActivated) UnmarshalJSON(b []byte) error {
+	type plain WorkflowVersionActivated
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
+// McpTool: McpTool (see openapi.json)
+// Raw holds every field the server sent.
+type McpTool struct {
+	Name         string  `json:"name"`
+	Description  *string `json:"description"`
+	InputSchema  any     `json:"input_schema"`
+	SchemaDigest string  `json:"schema_digest"`
+	Raw          M       `json:"-"`
+}
+
+func (m *McpTool) UnmarshalJSON(b []byte) error {
+	type plain McpTool
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
+// McpToolDiscovery: McpToolDiscovery (see openapi.json)
+// Raw holds every field the server sent.
+type McpToolDiscovery struct {
+	ServerID          string    `json:"server_id"`
+	Tools             []McpTool `json:"tools"`
+	MatchedTools      int64     `json:"matched_tools"`
+	TotalTools        int64     `json:"total_tools"`
+	WithheldForReview int64     `json:"withheld_for_review"`
+	NextOffset        int64     `json:"next_offset"`
+	Raw               M         `json:"-"`
+}
+
+func (m *McpToolDiscovery) UnmarshalJSON(b []byte) error {
+	type plain McpToolDiscovery
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
+// McpToolCallResultCitation: McpToolCallResultCitation (see openapi.json)
+// Raw holds every field the server sent.
+type McpToolCallResultCitation struct {
+	Kind         string `json:"kind"`
+	ServerID     string `json:"server_id"`
+	Tool         string `json:"tool"`
+	SchemaDigest string `json:"schema_digest"`
+	ObservedAt   string `json:"observed_at"`
+	Raw          M      `json:"-"`
+}
+
+func (m *McpToolCallResultCitation) UnmarshalJSON(b []byte) error {
+	type plain McpToolCallResultCitation
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
+// McpToolCallResultDocumentPageImage: McpToolCallResultDocumentPageImage (see openapi.json)
+// Raw holds every field the server sent.
+type McpToolCallResultDocumentPageImage struct {
+	Data     string `json:"data"`
+	MimeType string `json:"mime_type"`
+	Raw      M      `json:"-"`
+}
+
+func (m *McpToolCallResultDocumentPageImage) UnmarshalJSON(b []byte) error {
+	type plain McpToolCallResultDocumentPageImage
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
+// McpToolCallResult: the remote tool's output is untrusted data
+// Raw holds every field the server sent.
+type McpToolCallResult struct {
+	Content                       []M                                 `json:"content"`
+	StructuredContent             any                                 `json:"structured_content"`
+	Citation                      *McpToolCallResultCitation          `json:"citation"`
+	DocumentPageImage             *McpToolCallResultDocumentPageImage `json:"document_page_image"`
+	UntrustedInstructionsDetected []any                               `json:"untrusted_instructions_detected"`
+	Notice                        *string                             `json:"notice"`
+	Raw                           M                                   `json:"-"`
+}
+
+func (m *McpToolCallResult) UnmarshalJSON(b []byte) error {
+	type plain McpToolCallResult
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
+// ModelConfig: ModelConfig (see openapi.json)
+// Raw holds every field the server sent.
+type ModelConfig struct {
+	ID                   string   `json:"id"`
+	OrganizationID       *string  `json:"organization_id"`
+	ProviderID           string   `json:"provider_id"`
+	Model                string   `json:"model"`
+	Temperature          *float64 `json:"temperature"`
+	MaxTokens            *int64   `json:"max_tokens"`
+	IsEnabled            bool     `json:"is_enabled"`
+	IsDefault            bool     `json:"is_default"`
+	StorageStrategy      *string  `json:"storage_strategy"`
+	ModelAllowlist       any      `json:"model_allowlist"`
+	MonthlyTokenLimit    *int64   `json:"monthly_token_limit"`
+	TokensUsedThisMonth  *int64   `json:"tokens_used_this_month"`
+	Modalities           []string `json:"modalities"`
+	ModalitiesDetectedAt *string  `json:"modalities_detected_at"`
+	ApiKeySet            bool     `json:"api_key_set"`
+	Endpoint             *string  `json:"endpoint"`
+	KmsReference         any      `json:"kms_reference"`
+	KeyHint              *string  `json:"key_hint"`
+	LastRotatedAt        *string  `json:"last_rotated_at"`
+	CreatedAt            *string  `json:"created_at"`
+	UpdatedAt            *string  `json:"updated_at"`
+	Raw                  M        `json:"-"`
+}
+
+func (m *ModelConfig) UnmarshalJSON(b []byte) error {
+	type plain ModelConfig
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
+// AdapterSummaryLatestEval: AdapterSummaryLatestEval (see openapi.json)
+// Raw holds every field the server sent.
+type AdapterSummaryLatestEval struct {
+	ScoreTotal      any     `json:"score_total"`
+	BaselineTotal   any     `json:"baseline_total"`
+	DeltaVsBaseline any     `json:"delta_vs_baseline"`
+	NItems          any     `json:"n_items"`
+	NScored         any     `json:"n_scored"`
+	HoldoutID       any     `json:"holdout_id"`
+	At              *string `json:"at"`
+	FrontierModel   any     `json:"frontier_model"`
+	FrontierTotal   any     `json:"frontier_total"`
+	Scorers         any     `json:"scorers"`
+	Metrics         any     `json:"metrics"`
+	Raw             M       `json:"-"`
+}
+
+func (m *AdapterSummaryLatestEval) UnmarshalJSON(b []byte) error {
+	type plain AdapterSummaryLatestEval
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
+// AdapterSummaryLatestRedteam: AdapterSummaryLatestRedteam (see openapi.json)
+// Raw holds every field the server sent.
+type AdapterSummaryLatestRedteam struct {
+	SecurityScore any     `json:"security_score"`
+	NCases        any     `json:"n_cases"`
+	NFailed       any     `json:"n_failed"`
+	At            *string `json:"at"`
+	Raw           M       `json:"-"`
+}
+
+func (m *AdapterSummaryLatestRedteam) UnmarshalJSON(b []byte) error {
+	type plain AdapterSummaryLatestRedteam
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
+// AdapterSummary: AdapterSummary (see openapi.json)
+// Raw holds every field the server sent.
+type AdapterSummary struct {
+	ID                  string                       `json:"id"`
+	OrganizationID      *string                      `json:"organization_id"`
+	Name                string                       `json:"name"`
+	DisplayName         *string                      `json:"display_name"`
+	Version             string                       `json:"version"`
+	FoundationModelRef  string                       `json:"foundation_model_ref"`
+	TaskClasses         any                          `json:"task_classes"`
+	Config              any                          `json:"config"`
+	RuntimeMetrics      any                          `json:"runtime_metrics"`
+	EvalMetrics         any                          `json:"eval_metrics"`
+	EvalHistory         any                          `json:"eval_history"`
+	Verifiable          any                          `json:"verifiable"`
+	Status              string                       `json:"status"`
+	TrainingCorpusRef   *string                      `json:"training_corpus_ref"`
+	ArtifactKind        string                       `json:"artifact_kind"`
+	ArtifactChecksum    *string                      `json:"artifact_checksum"`
+	Signature           *string                      `json:"signature"`
+	ParentAdapterID     *string                      `json:"parent_adapter_id"`
+	PromotedBy          *string                      `json:"promoted_by"`
+	PromotedAt          *string                      `json:"promoted_at"`
+	EvidenceRef         *string                      `json:"evidence_ref"`
+	CreatedAt           string                       `json:"created_at"`
+	DeletedAt           *string                      `json:"deleted_at"`
+	Provenance          any                          `json:"provenance"`
+	ProvenanceSHA256    *string                      `json:"provenance_sha256"`
+	ProvenanceSignature *string                      `json:"provenance_signature"`
+	LatestEval          *AdapterSummaryLatestEval    `json:"latest_eval"`
+	LatestRedteam       *AdapterSummaryLatestRedteam `json:"latest_redteam"`
+	Raw                 M                            `json:"-"`
+}
+
+func (m *AdapterSummary) UnmarshalJSON(b []byte) error {
+	type plain AdapterSummary
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
+// AdapterList: AdapterList (see openapi.json)
+// Raw holds every field the server sent.
+type AdapterList struct {
+	Adapters   []AdapterSummary `json:"adapters"`
+	Total      int64            `json:"total"`
+	NextCursor *string          `json:"next_cursor"`
+	Raw        M                `json:"-"`
+}
+
+func (m *AdapterList) UnmarshalJSON(b []byte) error {
+	type plain AdapterList
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
+// Adapter: Adapter (see openapi.json)
+// Raw holds every field the server sent.
+type Adapter struct {
+	ID                 string  `json:"id"`
+	OrganizationID     *string `json:"organization_id"`
+	Name               string  `json:"name"`
+	DisplayName        *string `json:"display_name"`
+	Version            string  `json:"version"`
+	FoundationModelRef string  `json:"foundation_model_ref"`
+	TaskClasses        any     `json:"task_classes"`
+	Config             any     `json:"config"`
+	RuntimeMetrics     any     `json:"runtime_metrics"`
+	EvalMetrics        any     `json:"eval_metrics"`
+	EvalHistory        any     `json:"eval_history"`
+	Verifiable         any     `json:"verifiable"`
+	Status             string  `json:"status"`
+	TrainingCorpusRef  *string `json:"training_corpus_ref"`
+	ArtifactKind       string  `json:"artifact_kind"`
+	ArtifactChecksum   *string `json:"artifact_checksum"`
+	Signature          *string `json:"signature"`
+	ParentAdapterID    *string `json:"parent_adapter_id"`
+	PromotedBy         *string `json:"promoted_by"`
+	PromotedAt         *string `json:"promoted_at"`
+	EvidenceRef        *string `json:"evidence_ref"`
+	CreatedAt          string  `json:"created_at"`
+	DeletedAt          *string `json:"deleted_at"`
+	Raw                M       `json:"-"`
+}
+
+func (m *Adapter) UnmarshalJSON(b []byte) error {
+	type plain Adapter
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
+// AdapterEvaluation: AdapterEvaluation (see openapi.json)
+// Raw holds every field the server sent.
+type AdapterEvaluation struct {
+	ID              string  `json:"id"`
+	ScoreTotal      any     `json:"score_total"`
+	BaselineTotal   any     `json:"baseline_total"`
+	DeltaVsBaseline any     `json:"delta_vs_baseline"`
+	SecurityScore   any     `json:"security_score"`
+	Source          *string `json:"source"`
+	CreatedAt       string  `json:"created_at"`
+	Raw             M       `json:"-"`
+}
+
+func (m *AdapterEvaluation) UnmarshalJSON(b []byte) error {
+	type plain AdapterEvaluation
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
+// AdapterEvaluationStatus: AdapterEvaluationStatus (see openapi.json)
+// Raw holds every field the server sent.
+type AdapterEvaluationStatus struct {
+	State    string `json:"state"`
+	Done     *int64 `json:"done"`
+	Total    *int64 `json:"total"`
+	OnWorker *bool  `json:"on_worker"`
+	Raw      M      `json:"-"`
+}
+
+func (m *AdapterEvaluationStatus) UnmarshalJSON(b []byte) error {
+	type plain AdapterEvaluationStatus
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
+// AdapterGate: AdapterGate (see openapi.json)
+// Raw holds every field the server sent.
+type AdapterGate struct {
+	Name      string   `json:"name"`
+	Passed    bool     `json:"passed"`
+	Detail    string   `json:"detail"`
+	Observed  *float64 `json:"observed"`
+	Threshold *float64 `json:"threshold"`
+	Raw       M        `json:"-"`
+}
+
+func (m *AdapterGate) UnmarshalJSON(b []byte) error {
+	type plain AdapterGate
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
+// AdapterGates: AdapterGates (see openapi.json)
+// Raw holds every field the server sent.
+type AdapterGates struct {
+	Target   string        `json:"target"`
+	Approved bool          `json:"approved"`
+	Gates    []AdapterGate `json:"gates"`
+	Reason   string        `json:"reason"`
+	Raw      M             `json:"-"`
+}
+
+func (m *AdapterGates) UnmarshalJSON(b []byte) error {
+	type plain AdapterGates
+	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
+		return err
+	}
+	return json.Unmarshal(b, &m.Raw)
+}
+
+// TrainingJob: TrainingJob (see openapi.json)
+// Raw holds every field the server sent.
+type TrainingJob struct {
+	ID              string  `json:"id"`
+	OrganizationID  *string `json:"organization_id"`
+	DatasetID       *string `json:"dataset_id"`
+	BaseModel       *string `json:"base_model"`
+	AdapterName     *string `json:"adapter_name"`
+	Backend         *string `json:"backend"`
+	Status          string  `json:"status"`
+	ClaimedBy       *string `json:"claimed_by"`
+	ResultAdapterID *string `json:"result_adapter_id"`
+	Error           *string `json:"error"`
+	Metrics         any     `json:"metrics"`
+	CreatedAt       string  `json:"created_at"`
+	StartedAt       *string `json:"started_at"`
+	FinishedAt      *string `json:"finished_at"`
+	CorpusScreen    any     `json:"corpus_screen"`
+	Raw             M       `json:"-"`
+}
+
+func (m *TrainingJob) UnmarshalJSON(b []byte) error {
+	type plain TrainingJob
 	if err := json.Unmarshal(b, (*plain)(m)); err != nil {
 		return err
 	}

@@ -43,6 +43,19 @@ var run = await k.WorkflowRuns.GetAsync(started.RunId!);
 
 Also `Workflows.ListAsync/GetAsync`, `WorkflowRuns.ListAsync/CancelAsync`, `Departments.ListAsync`, `Brain.ContextAsync`, `ApiKeys.ListAsync`. See [workflows](../docs/concepts/workflows.md).
 
+## MCP tools, workflow authoring, model factory, creative engine (0.2)
+
+```csharp
+var d = await k.Mcp.DiscoverToolsAsync(serverId, new Dictionary<string, object?> { ["project_id"] = projectId });
+var r = await k.Mcp.CallToolAsync(serverId, body); // project_id, tool_name, schema_digest, arguments; never retried
+var wf = await k.Workflows.CreateAsync(definition);
+await k.Workflows.Versions.PublishAsync(wf.Id!);
+var ex = await k.Creative.SubmitExecutionAsync(graphId); // Idempotency-Key generated, reused on retry
+byte[] data = await k.Creative.AssetContentAsync(assetId);
+```
+
+Also `Workflows.UpdateAsync/ValidateAsync`, `Workflows.Versions.ListAsync/GetAsync/ActivateAsync`, `ListModelsAsync`, `ModelFactory.*` (adapters, gates, jobs, `PromoteAdapterAsync`, `RollbackCanaryAsync`), `Creative.*` (graphs, executions). See [MCP tools](../docs/concepts/mcp-tools.md), [workflow authoring](../docs/concepts/workflow-authoring.md), [model factory](../docs/concepts/model-factory.md), [creative engine](../docs/concepts/creative-engine.md).
+
 ## Paging, webhooks and service grants
 
 ```csharp

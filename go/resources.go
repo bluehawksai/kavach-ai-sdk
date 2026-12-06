@@ -506,7 +506,10 @@ func (s *EventsService) Snapshot(ctx context.Context, pg ...CursorPage) (*ListEn
 	return list[DomainEvent](ctx, s.c, "/events/stream", cursorValues(nil, pg))
 }
 
-type WorkflowsService struct{ c *Client }
+type WorkflowsService struct {
+	c        *Client
+	Versions *WorkflowVersionsService
+}
 
 // List returns the workflow definitions you can reach, a page at a time. Filter: project_id.
 func (s *WorkflowsService) List(ctx context.Context, filters url.Values, pg ...CursorPage) (*WorkflowList, error) {
@@ -614,4 +617,214 @@ func (s *ServiceGrantsService) Create(ctx context.Context, req ServiceGrantReque
 // Revoke is idempotent: revoking a revoked grant answers its current state.
 func (s *ServiceGrantsService) Revoke(ctx context.Context, id string) (*ServiceGrant, error) {
 	return postAs[ServiceGrant](ctx, s.c, "/service-grants/"+p(id)+"/revoke", M{}, "")
+}
+
+func orKey(key string) string {
+	if key == "" {
+		return newUUID()
+	}
+	return key
+}
+
+// Create creates a workflow definition (a draft until a version is published). Body: name,
+// stages, optional description. An Idempotency-Key is generated when idempotencyKey is empty.
+func (s *WorkflowsService) Create(ctx context.Context, body M, idempotencyKey string) (*WorkflowCreated, error) {
+	return postAs[WorkflowCreated](ctx, s.c, "/workflow_definitions", body, orKey(idempotencyKey))
+}
+
+// Update replaces the fields given. An Idempotency-Key is generated when idempotencyKey is empty.
+func (s *WorkflowsService) Update(ctx context.Context, id string, body M, idempotencyKey string) (*WorkflowUpdated, error) {
+	var out WorkflowUpdated
+	h := map[string]string{"Idempotency-Key": orKey(idempotencyKey)}
+	if err := s.c.Request(ctx, http.MethodPut, "/workflow_definitions/"+p(id), nil, body, h, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// Validate runs the publish checks without publishing; body may carry draft "stages" (nil checks the saved ones).
+func (s *WorkflowsService) Validate(ctx context.Context, id string, body M) (*WorkflowValidation, error) {
+	return postAs[WorkflowValidation](ctx, s.c, "/workflow_definitions/"+p(id)+"/validate", orEmpty(body), "")
+}
+
+// WorkflowVersionsService publishes and activates immutable workflow versions.
+type WorkflowVersionsService struct{ c *Client }
+
+// Publish publishes the saved definition as a version (active unless body sets "activate": false).
+func (s *WorkflowVersionsService) Publish(ctx context.Context, workflowID string, body M, idempotencyKey string) (*WorkflowVersionPublished, error) {
+	return postAs[WorkflowVersionPublished](ctx, s.c, "/workflow_definitions/"+p(workflowID)+"/versions", orEmpty(body), orKey(idempotencyKey))
+}
+
+// List returns versions, newest first, a page at a time. Walk them with Paginate:
+// `kavach.Paginate[kavach.WorkflowVersionSummary](ctx, 100, func(ctx context.Context, pg ...kavach.CursorPage) (*kavach.WorkflowVersionList, error) { return c.Workflows.Versions.List(ctx, id, pg...) })`.
+func (s *WorkflowVersionsService) List(ctx context.Context, workflowID string, pg ...CursorPage) (*WorkflowVersionList, error) {
+	return getAs[WorkflowVersionList](ctx, s.c, "/workflow_definitions/"+p(workflowID)+"/versions", cursorValues(nil, pg))
+}
+func (s *WorkflowVersionsService) Get(ctx context.Context, workflowID, versionID string) (*WorkflowVersion, error) {
+	return getAs[WorkflowVersion](ctx, s.c, "/workflow_definitions/"+p(workflowID)+"/versions/"+p(versionID), nil)
+}
+
+// Activate makes a published version the one runs execute; reason may be empty.
+func (s *WorkflowVersionsService) Activate(ctx context.Context, workflowID, versionID, reason, idempotencyKey string) (*WorkflowVersionActivated, error) {
+	body := M{}
+	if reason != "" {
+		body["reason"] = reason
+	}
+	return postAs[WorkflowVersionActivated](ctx, s.c, "/workflow_definitions/"+p(workflowID)+"/versions/"+p(versionID)+"/activate", body, orKey(idempotencyKey))
+}
+
+// MCPService reaches the tools of an approved MCP server through Kavach's governed gateway.
+type MCPService struct{ Tools *MCPToolsService }
+
+type MCPToolsService struct{ c *Client }
+
+// Discover returns a page of the server's tools. Filters: project_id, query, tool_name, offset
+// (pass the previous page's NextOffset until it is 0).
+func (s *MCPToolsService) Discover(ctx context.Context, serverID string, filters url.Values) (*McpToolDiscovery, error) {
+	return getAs[McpToolDiscovery](ctx, s.c, "/mcp-servers/"+p(serverID)+"/tools", filters)
+}
+
+// MCPToolCall is the body of MCP.Tools.Call. SchemaDigest is the digest Discover returned.
+type MCPToolCall struct {
+	ProjectID    string `json:"project_id"`
+	ToolName     string `json:"tool_name"`
+	SchemaDigest string `json:"schema_digest"`
+	Arguments    M      `json:"arguments,omitempty"`
+}
+
+// Call calls one tool. It is never retried (a repeat could act twice). A 423
+// (IsApprovalRequired) means a person must approve before the call is repeated.
+func (s *MCPToolsService) Call(ctx context.Context, serverID string, req MCPToolCall) (*McpToolCallResult, error) {
+	return postAs[McpToolCallResult](ctx, s.c, "/mcp-servers/"+p(serverID)+"/tools/call", req, "")
+}
+
+// ModelsService lists the organisation's configured models.
+type ModelsService struct{ c *Client }
+
+func (s *ModelsService) List(ctx context.Context, pg ...CursorPage) (*ListEnvelope[ModelConfig], error) {
+	return list[ModelConfig](ctx, s.c, "/llm-configs", cursorValues(nil, pg))
+}
+
+// ModelFactoryService reads trained adapters, their evaluations and gates, and training jobs.
+type ModelFactoryService struct {
+	Adapters *AdaptersService
+	Canaries *CanariesService
+	Jobs     *TrainingJobsService
+}
+
+type AdaptersService struct{ c *Client }
+
+func (s *AdaptersService) List(ctx context.Context, pg ...CursorPage) (*AdapterList, error) {
+	return getAs[AdapterList](ctx, s.c, "/keel/factory/adapters", cursorValues(nil, pg))
+}
+func (s *AdaptersService) Get(ctx context.Context, id string) (*Adapter, error) {
+	return getAs[Adapter](ctx, s.c, "/keel/factory/adapters/"+p(id), nil)
+}
+func (s *AdaptersService) Evaluations(ctx context.Context, id string) (*ListEnvelope[AdapterEvaluation], error) {
+	return list[AdapterEvaluation](ctx, s.c, "/keel/factory/adapters/"+p(id)+"/history", nil)
+}
+func (s *AdaptersService) EvaluationStatus(ctx context.Context, id string) (*AdapterEvaluationStatus, error) {
+	return getAs[AdapterEvaluationStatus](ctx, s.c, "/keel/factory/adapters/"+p(id)+"/eval", nil)
+}
+
+// Gates returns the promotion gates for target ("candidate" or "promoted"; empty means promoted).
+func (s *AdaptersService) Gates(ctx context.Context, id, target string) (*AdapterGates, error) {
+	var q url.Values
+	if target != "" {
+		q = url.Values{"target": {target}}
+	}
+	return getAs[AdapterGates](ctx, s.c, "/keel/factory/adapters/"+p(id)+"/gates", q)
+}
+
+// Promote (org admin) promotes when the gates pass; promoting a promoted adapter is 409. Not retried.
+func (s *AdaptersService) Promote(ctx context.Context, id, target string) (*AdapterPromotion, error) {
+	body := M{}
+	if target != "" {
+		body["target"] = target
+	}
+	return postAs[AdapterPromotion](ctx, s.c, "/keel/factory/adapters/"+p(id)+"/promote", body, "")
+}
+
+type CanariesService struct{ c *Client }
+
+// Rollback (org admin) ends an active canary; a repeat changes nothing. reason may be empty.
+func (s *CanariesService) Rollback(ctx context.Context, id, reason string) (*CanaryRollback, error) {
+	body := M{}
+	if reason != "" {
+		body["reason"] = reason
+	}
+	return postAs[CanaryRollback](ctx, s.c, "/keel/canaries/"+p(id)+"/rollback", body, "")
+}
+
+type TrainingJobsService struct{ c *Client }
+
+func (s *TrainingJobsService) List(ctx context.Context, pg ...CursorPage) (*ListEnvelope[TrainingJob], error) {
+	return list[TrainingJob](ctx, s.c, "/keel/factory/jobs", cursorValues(nil, pg))
+}
+func (s *TrainingJobsService) Get(ctx context.Context, id string) (*TrainingJob, error) {
+	return getAs[TrainingJob](ctx, s.c, "/keel/factory/jobs/"+p(id), nil)
+}
+
+// CreativeService reaches creative graphs, their governed executions and output assets.
+type CreativeService struct {
+	Nodes      *CreativeNodesService
+	Graphs     *CreativeGraphsService
+	Executions *CreativeExecutionsService
+	Assets     *CreativeAssetsService
+}
+
+type CreativeNodesService struct{ c *Client }
+
+func (s *CreativeNodesService) List(ctx context.Context) (*CreativeNodeCatalog, error) {
+	return getAs[CreativeNodeCatalog](ctx, s.c, "/creative/nodes", nil)
+}
+
+type CreativeGraphsService struct{ c *Client }
+
+// Compile compiles a document (body "document", e.g. a ComfyUI export) without saving it.
+func (s *CreativeGraphsService) Compile(ctx context.Context, body M) (*CreativeGraphCompiled, error) {
+	return postAs[CreativeGraphCompiled](ctx, s.c, "/creative/graphs/compile", body, "")
+}
+
+// Import saves a document as a graph. Body: project_id, name, document.
+func (s *CreativeGraphsService) Import(ctx context.Context, body M) (*CreativeGraphImported, error) {
+	return postAs[CreativeGraphImported](ctx, s.c, "/creative/graphs", body, "")
+}
+func (s *CreativeGraphsService) List(ctx context.Context, projectID string, pg ...CursorPage) (*ListEnvelope[CreativeGraphSummary], error) {
+	return list[CreativeGraphSummary](ctx, s.c, "/creative/graphs", cursorValues(url.Values{"project_id": {projectID}}, pg))
+}
+func (s *CreativeGraphsService) Get(ctx context.Context, id string) (*CreativeGraph, error) {
+	return getAs[CreativeGraph](ctx, s.c, "/creative/graphs/"+p(id), nil)
+}
+
+type CreativeExecutionsService struct{ c *Client }
+
+// Submit queues an execution of the graph. An Idempotency-Key is generated when idempotencyKey
+// is empty, so retries never queue a second one. A 423 (IsApprovalRequired) or 403
+// (IsPermissionDenied, code policy_denied) is returned as with Agents.Run.
+func (s *CreativeExecutionsService) Submit(ctx context.Context, graphID string, body M, idempotencyKey string) (*CreativeExecutionSubmitted, error) {
+	return postAs[CreativeExecutionSubmitted](ctx, s.c, "/creative/graphs/"+p(graphID)+"/executions", orEmpty(body), orKey(idempotencyKey))
+}
+
+// List takes filters: project_id (required), graph_id, status.
+func (s *CreativeExecutionsService) List(ctx context.Context, filters url.Values, pg ...CursorPage) (*ListEnvelope[CreativeExecutionSummary], error) {
+	return list[CreativeExecutionSummary](ctx, s.c, "/creative/executions", cursorValues(filters, pg))
+}
+func (s *CreativeExecutionsService) Get(ctx context.Context, id string) (*CreativeExecution, error) {
+	return getAs[CreativeExecution](ctx, s.c, "/creative/executions/"+p(id), nil)
+}
+func (s *CreativeExecutionsService) Cancel(ctx context.Context, id string) (*CreativeExecutionCancelResult, error) {
+	return postAs[CreativeExecutionCancelResult](ctx, s.c, "/creative/executions/"+p(id)+"/cancel", M{}, "")
+}
+
+type CreativeAssetsService struct{ c *Client }
+
+// Content returns the asset's bytes (image, audio or video, at most 16 MiB).
+func (s *CreativeAssetsService) Content(ctx context.Context, id string) ([]byte, error) {
+	res, err := s.c.send(ctx, http.MethodGet, "/creative/assets/"+p(id)+"/content", nil, nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer res.Body.Close()
+	return io.ReadAll(res.Body)
 }

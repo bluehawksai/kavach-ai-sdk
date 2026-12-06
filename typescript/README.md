@@ -49,6 +49,19 @@ const run = await k.workflowRuns.get(run_id);
 
 Also `workflows.list/get`, `workflowRuns.list/cancel`, `departments.list`, `brain.context`, `apiKeys.list`. See [workflows](../docs/concepts/workflows.md).
 
+## MCP tools, workflow authoring, model factory, creative engine (0.2)
+
+```ts
+const { tools } = await k.mcp.tools.discover(serverId, { project_id });
+await k.mcp.tools.call(serverId, { project_id, tool_name: tools[0].name, schema_digest: tools[0].schema_digest, arguments: {} }); // never retried
+const wf = await k.workflows.create({ name: "Intake", stages });
+await k.workflows.versions.publish(wf.id, { change_note: "first" });
+const ex = await k.creative.executions.submit(graphId); // Idempotency-Key generated, reused on retry
+const bytes = await k.creative.assets.content(assetId); // Uint8Array
+```
+
+Also `workflows.update/validate`, `workflows.versions.list/get/activate`, `models.list`, `modelFactory.adapters.*`, `modelFactory.jobs.*`, `modelFactory.canaries.rollback`, `creative.graphs.*`, `creative.executions.list/get/cancel`. See [MCP tools](../docs/concepts/mcp-tools.md), [workflow authoring](../docs/concepts/workflow-authoring.md), [model factory](../docs/concepts/model-factory.md), [creative engine](../docs/concepts/creative-engine.md).
+
 ## Paging, webhooks and service grants
 
 ```ts

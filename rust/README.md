@@ -1,7 +1,7 @@
 # Kavach Rust SDK (preview)
 
 ```toml
-kavach-ai-sdk = "0.1"
+kavach-ai-sdk = "0.2"
 ```
 
 ```rust
@@ -43,6 +43,19 @@ let run = k.get_workflow_run(started.run_id.as_deref().unwrap()).await?;
 ```
 
 Also `list_workflows`, `get_workflow`, `list_workflow_runs`, `cancel_workflow_run`, `list_departments`, `brain_context`, `list_api_keys`. See [workflows](../docs/concepts/workflows.md).
+
+## MCP tools, workflow authoring, model factory, creative engine (0.2)
+
+```rust
+let d = k.discover_mcp_tools(&server_id, &[("project_id", project_id.clone())]).await?;
+let r = k.call_mcp_tool(&server_id, &body).await?; // project_id, tool_name, schema_digest, arguments; never retried
+let wf = k.create_workflow(&serde_json::json!({"name": "Intake", "stages": stages}), None).await?;
+k.publish_workflow_version(wf.id.as_deref().unwrap(), &serde_json::json!({}), None).await?;
+let ex = k.submit_creative_execution(&graph_id, &serde_json::json!({}), None).await?; // key generated, reused on retry
+let data: Vec<u8> = k.creative_asset_content(&asset_id).await?;
+```
+
+Also `update_workflow`, `validate_workflow`, `list_workflow_versions`, `get_workflow_version`, `activate_workflow_version`, `list_models`, the adapter and training-job reads, `promote_adapter`, `rollback_canary`, the creative graph calls and `list_creative_executions`, `get_creative_execution`, `cancel_creative_execution`. See [MCP tools](../docs/concepts/mcp-tools.md), [workflow authoring](../docs/concepts/workflow-authoring.md), [model factory](../docs/concepts/model-factory.md), [creative engine](../docs/concepts/creative-engine.md).
 
 ## Paging, webhooks and service grants
 

@@ -4,9 +4,40 @@ All six SDKs share one version. Breaking changes are possible in any 0.x
 release; each one is listed here with what to change. See
 [docs/stability.md](docs/stability.md).
 
-## Unreleased
+## 0.2.0
+
+Every package is now version 0.2.0. The contract has 91 operations (29 new).
 
 ### Added
+
+- **MCP tools**: `mcp.tools.discover` (paged by `offset` / `next_offset`) and
+  `mcp.tools.call` on an approved MCP server, through Kavach's policy gate. A
+  tool call is never retried, not even on a 502 or 503; a 423 raises
+  *ApprovalRequired*.
+- **Workflow authoring**: `workflows.create`, `workflows.update` (PUT),
+  `workflows.validate`, `workflows.versions.publish`, `.list` (cursor-paged;
+  the auto-pager takes the `versions` array), `.get` and `.activate`. Create,
+  update, publish and activate send a generated `Idempotency-Key`.
+- **Model factory**: `models.list`; `model_factory.adapters.list`, `.get`,
+  `.evaluations`, `.evaluation_status`, `.gates`; `model_factory.jobs.list`,
+  `.get`; and, for org admins, `model_factory.adapters.promote` and
+  `model_factory.canaries.rollback` (neither retried).
+- **Creative engine**: `creative.nodes.list`; `creative.graphs.compile`,
+  `.import` (Python `import_`), `.list`, `.get`; `creative.executions.submit`
+  (generated `Idempotency-Key` reused on retries, like `agents.run`; 423 and
+  403 `policy_denied` surface as for runs), `.list`, `.get`, `.cancel`; and
+  `creative.assets.content`, which returns the asset's bytes.
+- Models for every new result (`McpToolDiscovery`, `WorkflowVersionList`,
+  `Adapter`, `CreativeExecution`, ...), reference pages for `models`,
+  `model_factory` and `creative`, and concept pages for MCP tools, workflow
+  authoring, the creative engine and the model factory.
+- Conformance scenarios 26 (MCP discover, call, 423 and 502 with one POST
+  each), 27 (workflow create, update, validate, publish, a two-page versions
+  walk, get, activate), 28 (model factory reads, promote, rollback), 29
+  (creative submit: one key across a 503 retry, a caller's key, 423, 403), 30
+  (execution cancel) and 31 (asset bytes).
+
+### Added earlier in this release
 
 - **Webhook signature verification** in every SDK: `verifyWebhookSignature`
   (TypeScript, async, Web Crypto), `verify_webhook_signature` (Python, Rust),

@@ -1,5 +1,5 @@
 //! Cursor paging and webhook signature verification.
-use crate::{Error, ListEnvelope, Result, WorkflowList, WorkflowRunList, WorkflowRunSummary, Workflow};
+use crate::{Error, ListEnvelope, Result, WorkflowList, WorkflowRunList, WorkflowRunSummary, Workflow, WorkflowVersionList, WorkflowVersionSummary};
 use futures_util::stream::{self, Stream};
 use serde_json::Value;
 use std::collections::VecDeque;
@@ -35,6 +35,10 @@ impl<T> Paged for ListEnvelope<T> {
 impl Paged for WorkflowList {
     type Item = Workflow;
     fn into_page(self) -> (Vec<Workflow>, Option<String>) { (self.workflows.unwrap_or_default(), self.next_cursor) }
+}
+impl Paged for WorkflowVersionList {
+    type Item = WorkflowVersionSummary;
+    fn into_page(self) -> (Vec<WorkflowVersionSummary>, Option<String>) { (self.versions.unwrap_or_default(), self.next_cursor) }
 }
 impl Paged for WorkflowRunList {
     type Item = WorkflowRunSummary;

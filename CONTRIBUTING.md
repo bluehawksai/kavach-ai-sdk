@@ -1,6 +1,6 @@
 # Contributing to the Kavach SDKs
 
-Thank you for helping. This file covers the `` tree: six SDKs, one
+Thank you for helping. This file covers this repository: six SDKs, one
 spec, one conformance suite.
 
 ## Ground rules

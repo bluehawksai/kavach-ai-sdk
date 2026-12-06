@@ -1,4 +1,4 @@
-# Kavach SDKs (preview, v0.1)
+# Kavach SDKs (preview, v0.2)
 
 Every package is named **kavach-ai-sdk** (NuGet: **KavachAI.Sdk**).
 
@@ -37,7 +37,11 @@ spec, one behaviour contract and one conformance suite.
 - **Lists** return the server envelope `{items, returned, limit, truncated, ordering}`. `truncated: true` means the server cap was hit and more rows may exist; `total` is present only where the server counts. Capped lists page with cursors: pass `limit` and `cursor`, read `next_cursor`, or let the SDK's one auto-pager (`paginate` / `Paginate` / `PaginateAsync`) follow it to the end. See [pagination](docs/concepts/pagination.md).
 - **Webhooks:** `verify_webhook_signature(secret, header, raw_body)` checks `X-Kavach-Signature` (HMAC-SHA256, 300 s window, constant-time); `webhooks.rotate_secret` issues a new secret and `webhooks.deliveries.list` shows what was sent. See [webhook signatures](docs/concepts/webhook-signatures.md).
 - **Service grants** (org admin): `service_grants.list` / `create` / `revoke` give a service identity a bounded role in one project.
-- **Typed results:** every operation returns a model generated from its schema in `spec/openapi.json` (`node spec/gen-models.mjs`; CI fails if the committed models differ). Row columns are nullable and rows may grow, so models never fail on a missing, null or unknown field, and keep what they do not name: TypeScript and Python models are the parsed JSON itself (interfaces / `TypedDict`), Go models carry `Raw`, Rust `extra`, Java `extra()`, .NET `Extra`. Two results stay raw JSON: `governance.compliance_report` (an array of `ComplianceReport` rows, or `{reports, total}`) and `a2ui.interactions` (its schema declares no fields). `artifacts.content` returns the body bytes.
+- **MCP tools:** `mcp.tools.discover` (paged by `offset`) and `mcp.tools.call` reach an approved MCP server through the policy gate. A tool call is never retried, not even on 502; a 423 is *ApprovalRequired*. See [MCP tools](docs/concepts/mcp-tools.md).
+- **Workflow authoring:** `workflows.create` / `update` / `validate` and `workflows.versions.publish` / `list` / `get` / `activate`. See [workflow authoring](docs/concepts/workflow-authoring.md).
+- **Model factory:** `models.list`, `model_factory.adapters.*` (list, get, evaluations, evaluation status, gates), `model_factory.jobs.*`, and for org admins `model_factory.adapters.promote` and `model_factory.canaries.rollback`. See [model factory](docs/concepts/model-factory.md).
+- **Creative engine:** `creative.nodes.list`, `creative.graphs.*` (compile, import, list, get), `creative.executions.*` (submit with a generated `Idempotency-Key` like `agents.run`, list, get, cancel) and `creative.assets.content` (bytes). See [creative engine](docs/concepts/creative-engine.md).
+- **Typed results:** every operation returns a model generated from its schema in `spec/openapi.json` (`node spec/gen-models.mjs`; CI fails if the committed models differ). Row columns are nullable and rows may grow, so models never fail on a missing, null or unknown field, and keep what they do not name: TypeScript and Python models are the parsed JSON itself (interfaces / `TypedDict`), Go models carry `Raw`, Rust `extra`, Java `extra()`, .NET `Extra`. Two results stay raw JSON: `governance.compliance_report` (an array of `ComplianceReport` rows, or `{reports, total}`) and `a2ui.interactions` (its schema declares no fields). `artifacts.content` and `creative.assets.content` return the body bytes.
 - **Workflows** (`workflows.run`): starts a run of the active version and returns its `run_id` at once; follow it with `workflow_runs.get`, stop it with `workflow_runs.cancel`. It sends a generated `Idempotency-Key` reused across retries and raises *ApprovalRequired* on 423, exactly like `agents.run`. `workflows.list` and `workflow_runs.list` page with cursors like the other lists. See [docs/concepts/workflows.md](docs/concepts/workflows.md).
 - **Organisation reads:** `departments.list(include_archived)`, `brain.context(user_id, project_id, agent_id, q, purpose)` (`GET /brain-context`; a run's own context stays `runs.brain_context`) and `api_keys.list` (metadata and status, never the secret).
 - **Python** has both `Kavach` and `AsyncKavach` with the same methods.
@@ -47,7 +51,7 @@ spec, one behaviour contract and one conformance suite.
 
 ```
 spec/gen-models.mjs   -> each SDK's typed models (models.ts, models.py, models.go, models.rs, Models.java, Models.cs)
-spec/openapi.json      the public API (OpenAPI 3.1, 62 operations), for code generators and docs
+spec/openapi.json      the public API (OpenAPI 3.1, 91 operations), for code generators and docs
 spec/check-coverage.mjs  fails if an SDK misses an operation
 conformance/           mock server + SCENARIOS.md + run.sh (all six SDKs)
 ```

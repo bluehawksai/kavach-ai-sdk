@@ -44,6 +44,19 @@ run = k.workflow_runs.get(run_id)
 
 Also `workflows.list/get`, `workflow_runs.list/cancel`, `departments.list`, `brain.context`, `api_keys.list` (all awaitable on `AsyncKavach`). See [workflows](../docs/concepts/workflows.md).
 
+## MCP tools, workflow authoring, model factory, creative engine (0.2)
+
+```python
+tools = k.mcp.tools.discover(server_id, project_id=project_id)["tools"]
+k.mcp.tools.call(server_id, project_id=project_id, tool_name=tools[0]["name"], schema_digest=tools[0]["schema_digest"])  # never retried
+wf = k.workflows.create(name="Intake", stages=stages)
+k.workflows.versions.publish(wf["id"], change_note="first")
+ex = k.creative.executions.submit(graph_id)  # Idempotency-Key generated, reused on retry
+data = k.creative.assets.content(asset_id)  # bytes
+```
+
+Also `workflows.update/validate`, `workflows.versions.list/get/activate`, `models.list`, `model_factory.adapters.*`, `model_factory.jobs.*`, `model_factory.canaries.rollback`, `creative.graphs.*` (`import_` for import), `creative.executions.list/get/cancel` (all awaitable on `AsyncKavach`). See [MCP tools](../docs/concepts/mcp-tools.md), [workflow authoring](../docs/concepts/workflow-authoring.md), [model factory](../docs/concepts/model-factory.md), [creative engine](../docs/concepts/creative-engine.md).
+
 ## Paging, webhooks and service grants
 
 ```python

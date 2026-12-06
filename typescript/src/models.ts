@@ -711,6 +711,18 @@ export interface WorkflowList {
   [k: string]: unknown;
 }
 
+/** WorkflowCreated (see openapi.json) */
+export interface WorkflowCreated {
+  id: string;
+  org_id: string;
+  name: string;
+  description: string;
+  stages: unknown[];
+  created_at: string;
+  updated_at: string;
+  [k: string]: unknown;
+}
+
 /** WorkflowDefinitionCanary (see openapi.json) */
 export interface WorkflowDefinitionCanary {
   version_id: string;
@@ -741,6 +753,29 @@ export interface WorkflowDefinition {
   settings?: Json | null;
   activated_at?: string | null;
   canary?: WorkflowDefinitionCanary | null;
+  [k: string]: unknown;
+}
+
+/** WorkflowUpdated (see openapi.json) */
+export interface WorkflowUpdated {
+  id: string;
+  org_id: string;
+  name: string;
+  description: string;
+  stages: unknown[];
+  created_at: string;
+  updated_at: string;
+  nodes?: unknown[] | null;
+  edges?: unknown[] | null;
+  project_id?: string | null;
+  status?: string | null;
+  latest_version?: number | null;
+  settings?: unknown | null;
+  active_version_id?: string | null;
+  active_version?: number | null;
+  latest_version_id?: string | null;
+  activated_at?: string | null;
+  canary?: unknown | null;
   [k: string]: unknown;
 }
 
@@ -1027,5 +1062,501 @@ export interface ServiceGrant {
   revoked_at?: string | null;
   revoked_by?: string | null;
   status: string;
+  [k: string]: unknown;
+}
+
+/** CreativeNodeCategory (see openapi.json) */
+export interface CreativeNodeCategory {
+  group: string;
+  subgroup?: string | null;
+  [k: string]: unknown;
+}
+
+/** CreativeNodeParams (see openapi.json) */
+export interface CreativeNodeParams {
+  params: Json[];
+  [k: string]: unknown;
+}
+
+/** CreativeNode (see openapi.json) */
+export interface CreativeNode {
+  type_id: string;
+  version: string;
+  display_name: string;
+  category: CreativeNodeCategory;
+  description?: string | null;
+  inputs: Json[];
+  outputs: Json[];
+  params: CreativeNodeParams;
+  [k: string]: unknown;
+}
+
+/** CreativeNodeCatalog (see openapi.json) */
+export interface CreativeNodeCatalog {
+  nodes: CreativeNode[];
+  [k: string]: unknown;
+}
+
+/** CreativeGraphCompiled (see openapi.json) */
+export interface CreativeGraphCompiled {
+  source_format: string;
+  import_outcome: string;
+  executable: boolean;
+  plan_digest?: string | null;
+  node_count: number;
+  import_report: Json;
+  graph: Json;
+  [k: string]: unknown;
+}
+
+/** CreativeGraphImported (see openapi.json) */
+export interface CreativeGraphImported {
+  source_format: string;
+  import_outcome: string;
+  executable: boolean;
+  plan_digest?: string | null;
+  node_count: number;
+  import_report: Json;
+  id: string;
+  project_id: string;
+  name: string;
+  [k: string]: unknown;
+}
+
+/** CreativeGraphSummary (see openapi.json) */
+export interface CreativeGraphSummary {
+  id: string;
+  name: string;
+  source_format: string;
+  import_outcome: string;
+  executable: boolean;
+  node_count: number;
+  created_at: string;
+  last_run_at?: string | null;
+  [k: string]: unknown;
+}
+
+/** CreativeGraph (see openapi.json) */
+export interface CreativeGraph {
+  id: string;
+  project_id: string;
+  name: string;
+  source_format: string;
+  import_outcome: string;
+  document: Json;
+  [k: string]: unknown;
+}
+
+/** CreativeExecutionSubmitted (see openapi.json) */
+export interface CreativeExecutionSubmitted {
+  id: string;
+  status: string;
+  detail?: string | null;
+  idempotent_replay?: boolean | null;
+  [k: string]: unknown;
+}
+
+/** CreativeExecutionSummary (see openapi.json) */
+export interface CreativeExecutionSummary {
+  id: string;
+  graph_id: string;
+  project_id: string;
+  status: string;
+  plan_digest: string;
+  attempt: number;
+  error_code?: string | null;
+  error_message?: string | null;
+  created_at: string;
+  started_at?: string | null;
+  ended_at?: string | null;
+  [k: string]: unknown;
+}
+
+/** CreativeExecutionEvent (see openapi.json) */
+export interface CreativeExecutionEvent {
+  kind: string;
+  node?: string | null;
+  payload: Json;
+  at: string;
+  [k: string]: unknown;
+}
+
+/** CreativeExecutionAsset (see openapi.json) */
+export interface CreativeExecutionAsset {
+  id: string;
+  node: string;
+  asset_type: string;
+  mime_type: string;
+  byte_size: number;
+  checksum_sha256: string;
+  width?: number | null;
+  height?: number | null;
+  created_at: string;
+  [k: string]: unknown;
+}
+
+/** CreativeExecution (see openapi.json) */
+export interface CreativeExecution {
+  id: string;
+  graph_id: string;
+  project_id: string;
+  status: string;
+  plan_digest: string;
+  attempt: number;
+  error_code?: string | null;
+  error_message?: string | null;
+  created_at: string;
+  started_at?: string | null;
+  ended_at?: string | null;
+  events: CreativeExecutionEvent[];
+  assets: CreativeExecutionAsset[];
+  [k: string]: unknown;
+}
+
+/** CreativeExecutionCancelResult (see openapi.json) */
+export interface CreativeExecutionCancelResult {
+  id: string;
+  status: string;
+  previous_status: string;
+  [k: string]: unknown;
+}
+
+/** AdapterPromotionReport (see openapi.json) */
+export interface AdapterPromotionReport {
+  target?: string | null;
+  approved?: boolean | null;
+  gates?: Json[] | null;
+  reason?: string | null;
+  [k: string]: unknown;
+}
+
+/** AdapterPromotion (see openapi.json) */
+export interface AdapterPromotion {
+  promotion_run_id: string;
+  adapter_id: string;
+  from_status: string;
+  to_status: string;
+  approved: boolean;
+  report: AdapterPromotionReport;
+  production_effect: string;
+  [k: string]: unknown;
+}
+
+/** CanaryRollback (see openapi.json) */
+export interface CanaryRollback {
+  status: string;
+  canary_id: string;
+  [k: string]: unknown;
+}
+
+/** WorkflowValidationKind (see openapi.json) */
+export interface WorkflowValidationKind {
+  id: string;
+  kind: string;
+  [k: string]: unknown;
+}
+
+/** WorkflowValidationProblem (see openapi.json) */
+export interface WorkflowValidationProblem {
+  code: string;
+  message: string;
+  [k: string]: unknown;
+}
+
+/** WorkflowValidation (see openapi.json) */
+export interface WorkflowValidation {
+  valid: boolean;
+  stages?: number | null;
+  agent_stages?: number | null;
+  kinds?: WorkflowValidationKind[] | null;
+  settings?: unknown | null;
+  replay_unsafe_stages?: unknown | null;
+  problems?: WorkflowValidationProblem[] | null;
+  [k: string]: unknown;
+}
+
+/** WorkflowVersionPublished (see openapi.json) */
+export interface WorkflowVersionPublished {
+  version_id: string;
+  version_number: number;
+  status: string;
+  active: boolean;
+  [k: string]: unknown;
+}
+
+/** WorkflowVersionSummary (see openapi.json) */
+export interface WorkflowVersionSummary {
+  version_id: string;
+  version_number: number;
+  change_note?: string | null;
+  created_by?: string | null;
+  created_at: string;
+  definition_sha256?: string | null;
+  active: boolean;
+  runs: number;
+  [k: string]: unknown;
+}
+
+/** WorkflowActivation (see openapi.json) */
+export interface WorkflowActivation {
+  action: string;
+  version_id?: string | null;
+  previous_version_id?: string | null;
+  actor_user_id?: string | null;
+  reason?: string | null;
+  created_at: string;
+  [k: string]: unknown;
+}
+
+/** WorkflowVersionList (see openapi.json) */
+export interface WorkflowVersionList {
+  versions: WorkflowVersionSummary[];
+  activations: WorkflowActivation[];
+  next_cursor: string;
+  [k: string]: unknown;
+}
+
+/** WorkflowVersion (see openapi.json) */
+export interface WorkflowVersion {
+  version_id: string;
+  version_number: number;
+  definition: unknown;
+  definition_sha256?: string | null;
+  created_at: string;
+  [k: string]: unknown;
+}
+
+/** WorkflowVersionActivated (see openapi.json) */
+export interface WorkflowVersionActivated {
+  active_version_id: string;
+  active_version: number;
+  [k: string]: unknown;
+}
+
+/** McpTool (see openapi.json) */
+export interface McpTool {
+  name: string;
+  description?: string | null;
+  input_schema: unknown;
+  schema_digest: string;
+  [k: string]: unknown;
+}
+
+/** McpToolDiscovery (see openapi.json) */
+export interface McpToolDiscovery {
+  server_id: string;
+  tools: McpTool[];
+  matched_tools: number;
+  total_tools: number;
+  withheld_for_review: number;
+  next_offset: number;
+  [k: string]: unknown;
+}
+
+/** McpToolCallResultCitation (see openapi.json) */
+export interface McpToolCallResultCitation {
+  kind: string;
+  server_id: string;
+  tool: string;
+  schema_digest: string;
+  observed_at: string;
+  [k: string]: unknown;
+}
+
+/** McpToolCallResultDocumentPageImage (see openapi.json) */
+export interface McpToolCallResultDocumentPageImage {
+  data: string;
+  mime_type: string;
+  [k: string]: unknown;
+}
+
+/** the remote tool's output is untrusted data */
+export interface McpToolCallResult {
+  content: Json[];
+  structured_content?: unknown | null;
+  citation: McpToolCallResultCitation;
+  document_page_image?: McpToolCallResultDocumentPageImage | null;
+  untrusted_instructions_detected?: unknown[] | null;
+  notice?: string | null;
+  [k: string]: unknown;
+}
+
+/** ModelConfig (see openapi.json) */
+export interface ModelConfig {
+  id: string;
+  organization_id?: string | null;
+  provider_id: string;
+  model: string;
+  temperature?: number | null;
+  max_tokens?: number | null;
+  is_enabled: boolean;
+  is_default: boolean;
+  storage_strategy?: string | null;
+  model_allowlist?: unknown | null;
+  monthly_token_limit?: number | null;
+  tokens_used_this_month?: number | null;
+  modalities?: string[] | null;
+  modalities_detected_at?: string | null;
+  api_key_set: boolean;
+  endpoint?: string | null;
+  kms_reference?: unknown | null;
+  key_hint?: string | null;
+  last_rotated_at?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+  [k: string]: unknown;
+}
+
+/** AdapterSummaryLatestEval (see openapi.json) */
+export interface AdapterSummaryLatestEval {
+  score_total?: unknown | null;
+  baseline_total?: unknown | null;
+  delta_vs_baseline?: unknown | null;
+  n_items?: unknown | null;
+  n_scored?: unknown | null;
+  holdout_id?: unknown | null;
+  at?: string | null;
+  frontier_model?: unknown | null;
+  frontier_total?: unknown | null;
+  scorers?: unknown | null;
+  metrics?: unknown | null;
+  [k: string]: unknown;
+}
+
+/** AdapterSummaryLatestRedteam (see openapi.json) */
+export interface AdapterSummaryLatestRedteam {
+  security_score?: unknown | null;
+  n_cases?: unknown | null;
+  n_failed?: unknown | null;
+  at?: string | null;
+  [k: string]: unknown;
+}
+
+/** AdapterSummary (see openapi.json) */
+export interface AdapterSummary {
+  id: string;
+  organization_id?: string | null;
+  name: string;
+  display_name?: string | null;
+  version: string;
+  foundation_model_ref: string;
+  task_classes?: unknown | null;
+  config?: unknown | null;
+  runtime_metrics?: unknown | null;
+  eval_metrics?: unknown | null;
+  eval_history?: unknown | null;
+  verifiable?: unknown | null;
+  status: string;
+  training_corpus_ref?: string | null;
+  artifact_kind: string;
+  artifact_checksum?: string | null;
+  signature?: string | null;
+  parent_adapter_id?: string | null;
+  promoted_by?: string | null;
+  promoted_at?: string | null;
+  evidence_ref?: string | null;
+  created_at: string;
+  deleted_at?: string | null;
+  provenance?: unknown | null;
+  provenance_sha256?: string | null;
+  provenance_signature?: string | null;
+  latest_eval?: AdapterSummaryLatestEval | null;
+  latest_redteam?: AdapterSummaryLatestRedteam | null;
+  [k: string]: unknown;
+}
+
+/** AdapterList (see openapi.json) */
+export interface AdapterList {
+  adapters: AdapterSummary[];
+  total: number;
+  next_cursor?: string | null;
+  [k: string]: unknown;
+}
+
+/** Adapter (see openapi.json) */
+export interface Adapter {
+  id: string;
+  organization_id?: string | null;
+  name: string;
+  display_name?: string | null;
+  version: string;
+  foundation_model_ref: string;
+  task_classes?: unknown | null;
+  config?: unknown | null;
+  runtime_metrics?: unknown | null;
+  eval_metrics?: unknown | null;
+  eval_history?: unknown | null;
+  verifiable?: unknown | null;
+  status: string;
+  training_corpus_ref?: string | null;
+  artifact_kind: string;
+  artifact_checksum?: string | null;
+  signature?: string | null;
+  parent_adapter_id?: string | null;
+  promoted_by?: string | null;
+  promoted_at?: string | null;
+  evidence_ref?: string | null;
+  created_at: string;
+  deleted_at?: string | null;
+  [k: string]: unknown;
+}
+
+/** AdapterEvaluation (see openapi.json) */
+export interface AdapterEvaluation {
+  id: string;
+  score_total?: unknown | null;
+  baseline_total?: unknown | null;
+  delta_vs_baseline?: unknown | null;
+  security_score?: unknown | null;
+  source?: string | null;
+  created_at: string;
+  [k: string]: unknown;
+}
+
+/** AdapterEvaluationStatus (see openapi.json) */
+export interface AdapterEvaluationStatus {
+  state: string;
+  done?: number | null;
+  total?: number | null;
+  on_worker?: boolean | null;
+  [k: string]: unknown;
+}
+
+/** AdapterGate (see openapi.json) */
+export interface AdapterGate {
+  name: string;
+  passed: boolean;
+  detail: string;
+  observed?: number | null;
+  threshold?: number | null;
+  [k: string]: unknown;
+}
+
+/** AdapterGates (see openapi.json) */
+export interface AdapterGates {
+  target: string;
+  approved: boolean;
+  gates: AdapterGate[];
+  reason: string;
+  [k: string]: unknown;
+}
+
+/** TrainingJob (see openapi.json) */
+export interface TrainingJob {
+  id: string;
+  organization_id?: string | null;
+  dataset_id?: string | null;
+  base_model?: string | null;
+  adapter_name?: string | null;
+  backend?: string | null;
+  status: string;
+  claimed_by?: string | null;
+  result_adapter_id?: string | null;
+  error?: string | null;
+  metrics?: unknown | null;
+  created_at: string;
+  started_at?: string | null;
+  finished_at?: string | null;
+  corpus_screen?: unknown | null;
   [k: string]: unknown;
 }

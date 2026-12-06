@@ -2,7 +2,7 @@
 
 ## Where we are
 
-Every SDK is version **0.1.0**, a preview. The API they call is v0
+Every SDK is version **0.2.0**, a preview. The API they call is v0
 (`/api/v1`, `openapi.json` `info.version` 0.1.0). `GET /health` reports the
 server's `api_version` and `public_contract_version`.
 
@@ -11,11 +11,11 @@ server's `api_version` and `public_contract_version`.
 - **Breaking changes are possible in any 0.x release**, in the SDKs and in
   the API, until 1.0.
 - A breaking SDK change bumps the minor version (0.1 to 0.2). A patch release
-  (0.1.0 to 0.1.1) does not break code that compiles against it.
+  (0.2.0 to 0.2.1) does not break code that compiles against it.
 - Every breaking change is listed in [`CHANGELOG.md`](../CHANGELOG.md) with
   what to change.
-- **Pin exact versions** (`kavach-ai-sdk==0.1.0`, `"kavach-ai-sdk": "0.1.0"`,
-  `=0.1.0` in Cargo, a fixed Maven or NuGet version). Upgrade on purpose,
+- **Pin exact versions** (`kavach-ai-sdk==0.2.0`, `"kavach-ai-sdk": "0.2.0"`,
+  `=0.2.0` in Cargo, a fixed Maven or NuGet version). Upgrade on purpose,
   after reading the changelog.
 - All six SDKs move together. The same version number means the same
   operations and the same behaviour.

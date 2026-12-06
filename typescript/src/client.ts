@@ -4,7 +4,7 @@ import type * as M from "./models.js";
 import { ApiKeyCredential, type CredentialProvider, newTraceparent } from "./auth.js";
 import type { CursorQuery, Json, ListEnvelope, RunEvent, RunRequest, RunResult } from "./types.js";
 
-export const VERSION = "0.1.0";
+export const VERSION = "0.2.0";
 const DEFAULT_BASE_URL = "https://api.bluehawks.ai/api/v1";
 const RETRY_STATUS = new Set([429, 502, 503, 504]);
 const TERMINAL = new Set(["run.completed", "run.failed", "run.cancelled", "run.approval.required"]);
@@ -170,6 +170,22 @@ export class Kavach {
   /** MCP servers belong to a project. */
   readonly mcpServers = { list: (projectId: string) => this.get<M.McpServerList>("/mcp-servers", { project_id: projectId }) };
 
+  /** Tools of an approved MCP server, through Kavach's governed gateway. */
+  readonly mcp = {
+    tools: {
+      /** A page of the server's tools; pass `next_offset` back as `offset` until it is null. */
+      discover: (serverId: string, q: { project_id?: string; query?: string; tool_name?: string; offset?: number } = {}) =>
+        this.get<M.McpToolDiscovery>(`/mcp-servers/${enc(serverId)}/tools`, q),
+      /**
+       * Call one tool. `schema_digest` is the digest discovery returned for it.
+       * Never retried (a repeat could act twice). Throws ApprovalRequiredError (423) when
+       * policy needs a person: wait for the approval, then call again.
+       */
+      call: (serverId: string, body: { project_id: string; tool_name: string; schema_digest: string; arguments?: Json }) =>
+        this.post<M.McpToolCallResult>(`/mcp-servers/${enc(serverId)}/tools/call`, body),
+    },
+  };
+
   readonly a2ui = {
     catalog: () => this.get<M.A2uiCatalog>("/a2ui/catalog"),
     interact: (body: Json, opts: { idempotencyKey?: string } = {}) =>
@@ -204,6 +220,90 @@ export class Kavach {
         headers: { "Idempotency-Key": opts.idempotencyKey ?? crypto.randomUUID() },
         signal: opts.signal,
       }),
+    /** Create a workflow definition (a draft until a version is published). An Idempotency-Key is generated when not given. */
+    create: (body: { name: string; stages: Json[]; description?: string; [k: string]: unknown }, opts: { idempotencyKey?: string } = {}) =>
+      this.post<M.WorkflowCreated>("/workflow_definitions", body, opts.idempotencyKey ?? crypto.randomUUID()),
+    /** Replace the fields given. An Idempotency-Key is generated when not given. */
+    update: (workflowId: string, body: Json, opts: { idempotencyKey?: string } = {}) =>
+      this.request<M.WorkflowUpdated>("PUT", `/workflow_definitions/${enc(workflowId)}`, {
+        body, headers: { "Idempotency-Key": opts.idempotencyKey ?? crypto.randomUUID() },
+      }),
+    /** Run the publish checks without publishing; `stages` checks a draft other than the saved one. */
+    validate: (workflowId: string, body: { stages?: Json[]; [k: string]: unknown } = {}) =>
+      this.post<M.WorkflowValidation>(`/workflow_definitions/${enc(workflowId)}/validate`, body),
+    versions: {
+      /** Publish the saved definition as an immutable version (active unless `activate: false`). */
+      publish: (workflowId: string, body: { activate?: boolean; change_note?: string } = {}, opts: { idempotencyKey?: string } = {}) =>
+        this.post<M.WorkflowVersionPublished>(`/workflow_definitions/${enc(workflowId)}/versions`, body, opts.idempotencyKey ?? crypto.randomUUID()),
+      /** Versions, newest first, a page at a time; walk them with `paginate(..., "versions")`. */
+      list: (workflowId: string, q: CursorQuery = {}) => this.get<M.WorkflowVersionList>(`/workflow_definitions/${enc(workflowId)}/versions`, q),
+      get: (workflowId: string, versionId: string) =>
+        this.get<M.WorkflowVersion>(`/workflow_definitions/${enc(workflowId)}/versions/${enc(versionId)}`),
+      /** Make a published version the one runs execute. An Idempotency-Key is generated when not given. */
+      activate: (workflowId: string, versionId: string, opts: { reason?: string; idempotencyKey?: string } = {}) =>
+        this.post<M.WorkflowVersionActivated>(`/workflow_definitions/${enc(workflowId)}/versions/${enc(versionId)}/activate`,
+          opts.reason ? { reason: opts.reason } : {}, opts.idempotencyKey ?? crypto.randomUUID()),
+    },
+  };
+
+  /** The organisation's configured models. */
+  readonly models = { list: (q: CursorQuery = {}) => this.get<ListEnvelope<M.ModelConfig>>("/llm-configs", q) };
+
+  /** Trained adapters, their evaluations and promotion gates, and training jobs. */
+  readonly modelFactory = {
+    adapters: {
+      list: (q: CursorQuery = {}) => this.get<M.AdapterList>("/keel/factory/adapters", q),
+      get: (adapterId: string) => this.get<M.Adapter>(`/keel/factory/adapters/${enc(adapterId)}`),
+      evaluations: (adapterId: string) => this.get<ListEnvelope<M.AdapterEvaluation>>(`/keel/factory/adapters/${enc(adapterId)}/history`),
+      evaluationStatus: (adapterId: string) => this.get<M.AdapterEvaluationStatus>(`/keel/factory/adapters/${enc(adapterId)}/eval`),
+      gates: (adapterId: string, q: { target?: "candidate" | "promoted" } = {}) =>
+        this.get<M.AdapterGates>(`/keel/factory/adapters/${enc(adapterId)}/gates`, q),
+      /** Org admin. Promotes when the gates pass; promoting a promoted adapter is 409. Not retried. */
+      promote: (adapterId: string, body: { target?: "candidate" | "promoted" } = {}) =>
+        this.post<M.AdapterPromotion>(`/keel/factory/adapters/${enc(adapterId)}/promote`, body),
+    },
+    canaries: {
+      /** Org admin. Ends an active canary; a repeat changes nothing. */
+      rollback: (canaryId: string, body: { reason?: string } = {}) =>
+        this.post<M.CanaryRollback>(`/keel/canaries/${enc(canaryId)}/rollback`, body),
+    },
+    jobs: {
+      list: (q: CursorQuery = {}) => this.get<ListEnvelope<M.TrainingJob>>("/keel/factory/jobs", q),
+      get: (jobId: string) => this.get<M.TrainingJob>(`/keel/factory/jobs/${enc(jobId)}`),
+    },
+  };
+
+  /** Creative graphs (e.g. ComfyUI exports), their governed executions and output assets. */
+  readonly creative = {
+    nodes: { list: () => this.get<M.CreativeNodeCatalog>("/creative/nodes") },
+    graphs: {
+      /** Compile a document without saving it. */
+      compile: (body: { document: Json; [k: string]: unknown }) => this.post<M.CreativeGraphCompiled>("/creative/graphs/compile", body),
+      import: (body: { project_id: string; name: string; document: Json; [k: string]: unknown }) =>
+        this.post<M.CreativeGraphImported>("/creative/graphs", body),
+      list: (q: CursorQuery & { project_id: string }) => this.get<ListEnvelope<M.CreativeGraphSummary>>("/creative/graphs", q),
+      get: (graphId: string) => this.get<M.CreativeGraph>(`/creative/graphs/${enc(graphId)}`),
+    },
+    executions: {
+      /**
+       * Queue an execution of the graph. An Idempotency-Key is generated when not given, so
+       * retries never queue a second one. Throws ApprovalRequiredError (423) or
+       * PermissionDeniedError (403 `policy_denied`) as `agents.run` does.
+       */
+      submit: (graphId: string, body: Json = {}, opts: { idempotencyKey?: string; signal?: AbortSignal } = {}) =>
+        this.request<M.CreativeExecutionSubmitted>("POST", `/creative/graphs/${enc(graphId)}/executions`, {
+          body, headers: { "Idempotency-Key": opts.idempotencyKey ?? crypto.randomUUID() }, signal: opts.signal,
+        }),
+      list: (q: CursorQuery & { project_id: string; graph_id?: string; status?: string }) =>
+        this.get<ListEnvelope<M.CreativeExecutionSummary>>("/creative/executions", q),
+      get: (executionId: string) => this.get<M.CreativeExecution>(`/creative/executions/${enc(executionId)}`),
+      cancel: (executionId: string) => this.post<M.CreativeExecutionCancelResult>(`/creative/executions/${enc(executionId)}/cancel`, {}),
+    },
+    assets: {
+      /** The asset's bytes (image, audio or video, at most 16 MiB). */
+      content: async (assetId: string, signal?: AbortSignal): Promise<Uint8Array> =>
+        new Uint8Array(await (await this.send("GET", `/creative/assets/${enc(assetId)}/content`, { signal })).arrayBuffer()),
+    },
   };
 
   readonly workflowRuns = {

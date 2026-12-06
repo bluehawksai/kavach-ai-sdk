@@ -453,7 +453,108 @@ impl Kavach {
     }
     /// Idempotent: revoking a revoked grant answers its current state.
     pub async fn revoke_service_grant(&self, id: &str) -> Result<ServiceGrant> { self.post(&format!("/service-grants/{}/revoke", enc(id)), &Value::Object(Default::default()), None).await.and_then(de) }
+
+    // ── MCP tools ────────────────────────────────────────────────────────
+    /// A page of an approved MCP server's tools. Filters: `project_id`, `query`, `tool_name`,
+    /// `offset` (pass the previous page's `next_offset` until it is `None`).
+    pub async fn discover_mcp_tools(&self, server_id: &str, filters: &[(&str, String)]) -> Result<McpToolDiscovery> {
+        self.request(Method::GET, &format!("/mcp-servers/{}/tools", enc(server_id)), filters, None, None).await.and_then(de)
+    }
+    /// Call one tool: body `{project_id, tool_name, schema_digest, arguments?}` (`schema_digest` from discovery).
+    /// Never retried (a repeat could act twice). [`Error::is_approval_required`] means a person must
+    /// approve before the call is repeated.
+    pub async fn call_mcp_tool(&self, server_id: &str, body: &Value) -> Result<McpToolCallResult> {
+        self.post(&format!("/mcp-servers/{}/tools/call", enc(server_id)), body, None).await.and_then(de)
+    }
+
+    // ── workflow authoring ───────────────────────────────────────────────
+    /// Create a workflow definition (`{name, stages, description?}`), a draft until a version is published.
+    /// An Idempotency-Key is generated when `None`.
+    pub async fn create_workflow(&self, body: &Value, idempotency_key: Option<&str>) -> Result<WorkflowCreated> {
+        self.post("/workflow_definitions", body, Some(&key_or_new(idempotency_key))).await.and_then(de)
+    }
+    /// Replace the fields given. An Idempotency-Key is generated when `None`.
+    pub async fn update_workflow(&self, id: &str, body: &Value, idempotency_key: Option<&str>) -> Result<WorkflowUpdated> {
+        self.request(Method::PUT, &format!("/workflow_definitions/{}", enc(id)), &[], Some(body), Some(&key_or_new(idempotency_key))).await.and_then(de)
+    }
+    /// Run the publish checks without publishing; a body with `stages` checks a draft other than the saved one.
+    pub async fn validate_workflow(&self, id: &str, body: &Value) -> Result<WorkflowValidation> {
+        self.post(&format!("/workflow_definitions/{}/validate", enc(id)), body, None).await.and_then(de)
+    }
+    /// Publish the saved definition as an immutable version (`{activate?, change_note?}`).
+    /// An Idempotency-Key is generated when `None`.
+    pub async fn publish_workflow_version(&self, id: &str, body: &Value, idempotency_key: Option<&str>) -> Result<WorkflowVersionPublished> {
+        self.post(&format!("/workflow_definitions/{}/versions", enc(id)), body, Some(&key_or_new(idempotency_key))).await.and_then(de)
+    }
+    /// Versions, newest first, a page at a time; walk them with [`paginate`].
+    pub async fn list_workflow_versions(&self, id: &str, page: &CursorPage) -> Result<WorkflowVersionList> {
+        self.request(Method::GET, &format!("/workflow_definitions/{}/versions", enc(id)), &page.query(), None, None).await.and_then(de)
+    }
+    pub async fn get_workflow_version(&self, id: &str, version_id: &str) -> Result<WorkflowVersion> {
+        self.get(&format!("/workflow_definitions/{}/versions/{}", enc(id), enc(version_id))).await.and_then(de)
+    }
+    /// Make a published version the one runs execute. An Idempotency-Key is generated when `None`.
+    pub async fn activate_workflow_version(&self, id: &str, version_id: &str, reason: Option<&str>, idempotency_key: Option<&str>) -> Result<WorkflowVersionActivated> {
+        let body = reason.map_or_else(|| serde_json::json!({}), |r| serde_json::json!({ "reason": r }));
+        self.post(&format!("/workflow_definitions/{}/versions/{}/activate", enc(id), enc(version_id)), &body, Some(&key_or_new(idempotency_key))).await.and_then(de)
+    }
+
+    // ── models and the model factory ─────────────────────────────────────
+    /// The organisation's configured models.
+    pub async fn list_models(&self, page: &CursorPage) -> Result<ListEnvelope<ModelConfig>> { self.list("/llm-configs", &page.query()).await }
+    pub async fn list_adapters(&self, page: &CursorPage) -> Result<AdapterList> { self.request(Method::GET, "/keel/factory/adapters", &page.query(), None, None).await.and_then(de) }
+    pub async fn get_adapter(&self, id: &str) -> Result<Adapter> { self.get(&format!("/keel/factory/adapters/{}", enc(id))).await.and_then(de) }
+    pub async fn adapter_evaluations(&self, id: &str) -> Result<ListEnvelope<AdapterEvaluation>> { self.list(&format!("/keel/factory/adapters/{}/history", enc(id)), &[]).await }
+    pub async fn adapter_evaluation_status(&self, id: &str) -> Result<AdapterEvaluationStatus> { self.get(&format!("/keel/factory/adapters/{}/eval", enc(id))).await.and_then(de) }
+    /// The promotion gates for `target` (`candidate` or `promoted`; `None` means promoted).
+    pub async fn adapter_gates(&self, id: &str, target: Option<&str>) -> Result<AdapterGates> {
+        let q: Vec<(&str, String)> = target.map(|t| ("target", t.to_owned())).into_iter().collect();
+        self.request(Method::GET, &format!("/keel/factory/adapters/{}/gates", enc(id)), &q, None, None).await.and_then(de)
+    }
+    /// Org admin. Promotes when the gates pass; promoting a promoted adapter is 409. Not retried.
+    pub async fn promote_adapter(&self, id: &str, target: Option<&str>) -> Result<AdapterPromotion> {
+        let body = target.map_or_else(|| serde_json::json!({}), |t| serde_json::json!({ "target": t }));
+        self.post(&format!("/keel/factory/adapters/{}/promote", enc(id)), &body, None).await.and_then(de)
+    }
+    /// Org admin. Ends an active canary; a repeat changes nothing.
+    pub async fn rollback_canary(&self, id: &str, reason: Option<&str>) -> Result<CanaryRollback> {
+        let body = reason.map_or_else(|| serde_json::json!({}), |r| serde_json::json!({ "reason": r }));
+        self.post(&format!("/keel/canaries/{}/rollback", enc(id)), &body, None).await.and_then(de)
+    }
+    pub async fn list_training_jobs(&self, page: &CursorPage) -> Result<ListEnvelope<TrainingJob>> { self.list("/keel/factory/jobs", &page.query()).await }
+    pub async fn get_training_job(&self, id: &str) -> Result<TrainingJob> { self.get(&format!("/keel/factory/jobs/{}", enc(id))).await.and_then(de) }
+
+    // ── creative engine ──────────────────────────────────────────────────
+    pub async fn creative_nodes(&self) -> Result<CreativeNodeCatalog> { self.get("/creative/nodes").await.and_then(de) }
+    /// Compile a document (`{document}`, e.g. a ComfyUI export) without saving it.
+    pub async fn compile_creative_graph(&self, body: &Value) -> Result<CreativeGraphCompiled> { self.post("/creative/graphs/compile", body, None).await.and_then(de) }
+    /// Save a document as a graph: `{project_id, name, document}`.
+    pub async fn import_creative_graph(&self, body: &Value) -> Result<CreativeGraphImported> { self.post("/creative/graphs", body, None).await.and_then(de) }
+    pub async fn list_creative_graphs(&self, project_id: &str, page: &CursorPage) -> Result<ListEnvelope<CreativeGraphSummary>> {
+        let mut q = vec![("project_id", project_id.to_owned())];
+        q.extend(page.query());
+        self.list("/creative/graphs", &q).await
+    }
+    pub async fn get_creative_graph(&self, id: &str) -> Result<CreativeGraph> { self.get(&format!("/creative/graphs/{}", enc(id))).await.and_then(de) }
+    /// Queue an execution of the graph. Retries reuse one Idempotency-Key (generated when `None`).
+    /// [`Error::is_approval_required`] (423) or a 403 `policy_denied` come back as with [`Kavach::run_agent`].
+    pub async fn submit_creative_execution(&self, graph_id: &str, body: &Value, idempotency_key: Option<&str>) -> Result<CreativeExecutionSubmitted> {
+        self.post(&format!("/creative/graphs/{}/executions", enc(graph_id)), body, Some(&key_or_new(idempotency_key))).await.and_then(de)
+    }
+    /// Filters: `project_id` (required), `graph_id`, `status`, `limit`, `cursor`.
+    pub async fn list_creative_executions(&self, filters: &[(&str, String)]) -> Result<ListEnvelope<CreativeExecutionSummary>> { self.list("/creative/executions", filters).await }
+    pub async fn get_creative_execution(&self, id: &str) -> Result<CreativeExecution> { self.get(&format!("/creative/executions/{}", enc(id))).await.and_then(de) }
+    pub async fn cancel_creative_execution(&self, id: &str) -> Result<CreativeExecutionCancelResult> {
+        self.post(&format!("/creative/executions/{}/cancel", enc(id)), &Value::Object(Default::default()), None).await.and_then(de)
+    }
+    /// The asset's bytes (image, audio or video, at most 16 MiB).
+    pub async fn creative_asset_content(&self, id: &str) -> Result<Vec<u8>> {
+        let res = self.send(Method::GET, &format!("/creative/assets/{}/content", enc(id)), &[], None, HeaderMap::new(), true).await?;
+        res.bytes().await.map(|b| b.to_vec()).map_err(|e| Error::transport(e.to_string()))
+    }
 }
+
+fn key_or_new(key: Option<&str>) -> String { key.map(str::to_owned).unwrap_or_else(|| uuid::Uuid::new_v4().to_string()) }
 
 fn page(limit: Option<u32>, offset: Option<u32>) -> Vec<(&'static str, String)> {
     let mut q = Vec::new();

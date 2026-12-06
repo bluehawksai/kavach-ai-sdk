@@ -22,6 +22,11 @@ public sealed partial class KavachClient
     public BrainResource Brain => new(this);
     public ApiKeysResource ApiKeys => new(this);
     public ServiceGrantsResource ServiceGrants => new(this);
+    public McpResource Mcp => new(this);
+    public ModelFactoryResource ModelFactory => new(this);
+    public CreativeResource Creative => new(this);
+    /// <summary>The organisation's configured models.</summary>
+    public Task<ListEnvelope<ModelConfig>> ListModelsAsync(int? limit = null, string? cursor = null, CancellationToken ct = default) => GetAsync("/llm-configs", ct, KavachClient.Cursor(limit, cursor)).As<ListEnvelope<ModelConfig>>();
     /// <summary><c>{"servers": [...]}</c> for one project (MCP servers belong to a project).</summary>
     public Task<McpServerList> ListMcpServersAsync(string projectId, CancellationToken ct = default) => GetAsync("/mcp-servers", ct, new Dictionary<string, object?> { ["project_id"] = projectId }).As<McpServerList>();
     public Task<ListEnvelope<DomainEvent>> EventsSnapshotAsync(int? limit = null, string? cursor = null, CancellationToken ct = default) => GetAsync("/events/stream", ct, KavachClient.Cursor(limit, cursor)).As<ListEnvelope<DomainEvent>>();
@@ -217,6 +222,33 @@ public sealed class WorkflowsResource(KavachClient c)
     /// Idempotency-Key (generated when null). Throws <see cref="ApprovalRequiredException"/> when policy needs a person.</summary>
     public Task<WorkflowRunStarted> RunAsync(string id, WorkflowRunRequest request, string? idempotencyKey = null, CancellationToken ct = default) =>
         c.PostAsync($"/workflow_definitions/{KavachClient.E(id)}/run", request, idempotencyKey ?? Guid.NewGuid().ToString(), ct).As<WorkflowRunStarted>();
+    /// <summary>Create a workflow definition (body: name, stages, description?), a draft until a version is published. A key is generated when null.</summary>
+    public Task<WorkflowCreated> CreateAsync(object body, string? idempotencyKey = null, CancellationToken ct = default) =>
+        c.PostAsync("/workflow_definitions", body, idempotencyKey ?? Guid.NewGuid().ToString(), ct).As<WorkflowCreated>();
+    /// <summary>Replace the fields given. A key is generated when null.</summary>
+    public Task<WorkflowUpdated> UpdateAsync(string id, object body, string? idempotencyKey = null, CancellationToken ct = default) =>
+        c.RequestAsync(HttpMethod.Put, $"/workflow_definitions/{KavachClient.E(id)}", null, body, idempotencyKey ?? Guid.NewGuid().ToString(), ct).As<WorkflowUpdated>();
+    /// <summary>Run the publish checks without publishing; a body with <c>stages</c> checks a draft (null checks the saved one).</summary>
+    public Task<WorkflowValidation> ValidateAsync(string id, object? body = null, CancellationToken ct = default) =>
+        c.PostAsync($"/workflow_definitions/{KavachClient.E(id)}/validate", body, null, ct).As<WorkflowValidation>();
+    public WorkflowVersionsResource Versions => new(c);
+}
+
+/// <summary>Immutable versions of a workflow definition.</summary>
+public sealed class WorkflowVersionsResource(KavachClient c)
+{
+    /// <summary>Publish the saved definition (body: activate?, change_note?; null for defaults). A key is generated when null.</summary>
+    public Task<WorkflowVersionPublished> PublishAsync(string workflowId, object? body = null, string? idempotencyKey = null, CancellationToken ct = default) =>
+        c.PostAsync($"/workflow_definitions/{KavachClient.E(workflowId)}/versions", body, idempotencyKey ?? Guid.NewGuid().ToString(), ct).As<WorkflowVersionPublished>();
+    /// <summary>Versions, newest first; walk them with <c>Kavach.PaginateAsync(cur =&gt; k.Workflows.Versions.ListAsync(id, 100, cur), p =&gt; p.Versions, p =&gt; p.NextCursor)</c>.</summary>
+    public Task<WorkflowVersionList> ListAsync(string workflowId, int? limit = null, string? cursor = null, CancellationToken ct = default) =>
+        c.GetAsync($"/workflow_definitions/{KavachClient.E(workflowId)}/versions", ct, KavachClient.Cursor(limit, cursor)).As<WorkflowVersionList>();
+    public Task<WorkflowVersion> GetAsync(string workflowId, string versionId, CancellationToken ct = default) =>
+        c.GetAsync($"/workflow_definitions/{KavachClient.E(workflowId)}/versions/{KavachClient.E(versionId)}", ct).As<WorkflowVersion>();
+    /// <summary>Make a published version the one runs execute. A key is generated when null.</summary>
+    public Task<WorkflowVersionActivated> ActivateAsync(string workflowId, string versionId, string? reason = null, string? idempotencyKey = null, CancellationToken ct = default) =>
+        c.PostAsync($"/workflow_definitions/{KavachClient.E(workflowId)}/versions/{KavachClient.E(versionId)}/activate",
+            reason is null ? new Dictionary<string, object?>() : new Dictionary<string, object?> { ["reason"] = reason }, idempotencyKey ?? Guid.NewGuid().ToString(), ct).As<WorkflowVersionActivated>();
 }
 
 public sealed class WorkflowRunsResource(KavachClient c)
@@ -256,4 +288,64 @@ public sealed class ServiceGrantsResource(KavachClient c)
         c.PostAsync("/service-grants", body, idempotencyKey ?? Guid.NewGuid().ToString(), ct).As<ServiceGrant>();
     /// <summary>Idempotent: revoking a revoked grant answers its current state.</summary>
     public Task<ServiceGrant> RevokeAsync(string id, CancellationToken ct = default) => c.PostAsync($"/service-grants/{KavachClient.E(id)}/revoke", null, null, ct).As<ServiceGrant>();
+}
+
+/// <summary>Tools of an approved MCP server, through Kavach's governed gateway.</summary>
+public sealed class McpResource(KavachClient c)
+{
+    /// <summary>A page of the server's tools. Filters: project_id, query, tool_name, offset (the previous page's next_offset).</summary>
+    public Task<McpToolDiscovery> DiscoverToolsAsync(string serverId, IDictionary<string, object?>? filters = null, CancellationToken ct = default) =>
+        c.GetAsync($"/mcp-servers/{KavachClient.E(serverId)}/tools", ct, filters).As<McpToolDiscovery>();
+    /// <summary>Call one tool (body: project_id, tool_name, schema_digest from discovery, arguments?). Never retried:
+    /// a repeat could act twice. Throws <see cref="ApprovalRequiredException"/> when policy needs a person.</summary>
+    public Task<McpToolCallResult> CallToolAsync(string serverId, object body, CancellationToken ct = default) =>
+        c.PostAsync($"/mcp-servers/{KavachClient.E(serverId)}/tools/call", body, null, ct).As<McpToolCallResult>();
+}
+
+/// <summary>Trained adapters, their evaluations and promotion gates, and training jobs.</summary>
+public sealed class ModelFactoryResource(KavachClient c)
+{
+    public Task<AdapterList> ListAdaptersAsync(int? limit = null, string? cursor = null, CancellationToken ct = default) => c.GetAsync("/keel/factory/adapters", ct, KavachClient.Cursor(limit, cursor)).As<AdapterList>();
+    public Task<Adapter> GetAdapterAsync(string id, CancellationToken ct = default) => c.GetAsync($"/keel/factory/adapters/{KavachClient.E(id)}", ct).As<Adapter>();
+    public Task<ListEnvelope<AdapterEvaluation>> AdapterEvaluationsAsync(string id, CancellationToken ct = default) => c.GetAsync($"/keel/factory/adapters/{KavachClient.E(id)}/history", ct).As<ListEnvelope<AdapterEvaluation>>();
+    public Task<AdapterEvaluationStatus> AdapterEvaluationStatusAsync(string id, CancellationToken ct = default) => c.GetAsync($"/keel/factory/adapters/{KavachClient.E(id)}/eval", ct).As<AdapterEvaluationStatus>();
+    /// <summary>The promotion gates for <paramref name="target"/> (candidate or promoted; null means promoted).</summary>
+    public Task<AdapterGates> AdapterGatesAsync(string id, string? target = null, CancellationToken ct = default) =>
+        c.GetAsync($"/keel/factory/adapters/{KavachClient.E(id)}/gates", ct, new Dictionary<string, object?> { ["target"] = target }).As<AdapterGates>();
+    /// <summary>Org admin. Promotes when the gates pass; promoting a promoted adapter is 409. Not retried.</summary>
+    public Task<AdapterPromotion> PromoteAdapterAsync(string id, string? target = null, CancellationToken ct = default) =>
+        c.PostAsync($"/keel/factory/adapters/{KavachClient.E(id)}/promote", target is null ? new Dictionary<string, object?>() : new Dictionary<string, object?> { ["target"] = target }, null, ct).As<AdapterPromotion>();
+    /// <summary>Org admin. Ends an active canary; a repeat changes nothing.</summary>
+    public Task<CanaryRollback> RollbackCanaryAsync(string id, string? reason = null, CancellationToken ct = default) =>
+        c.PostAsync($"/keel/canaries/{KavachClient.E(id)}/rollback", reason is null ? new Dictionary<string, object?>() : new Dictionary<string, object?> { ["reason"] = reason }, null, ct).As<CanaryRollback>();
+    public Task<ListEnvelope<TrainingJob>> ListJobsAsync(int? limit = null, string? cursor = null, CancellationToken ct = default) => c.GetAsync("/keel/factory/jobs", ct, KavachClient.Cursor(limit, cursor)).As<ListEnvelope<TrainingJob>>();
+    public Task<TrainingJob> GetJobAsync(string id, CancellationToken ct = default) => c.GetAsync($"/keel/factory/jobs/{KavachClient.E(id)}", ct).As<TrainingJob>();
+}
+
+/// <summary>Creative graphs, their governed executions and output assets.</summary>
+public sealed class CreativeResource(KavachClient c)
+{
+    public Task<CreativeNodeCatalog> NodesAsync(CancellationToken ct = default) => c.GetAsync("/creative/nodes", ct).As<CreativeNodeCatalog>();
+    /// <summary>Compile a document (body: document, e.g. a ComfyUI export) without saving it.</summary>
+    public Task<CreativeGraphCompiled> CompileGraphAsync(object body, CancellationToken ct = default) => c.PostAsync("/creative/graphs/compile", body, null, ct).As<CreativeGraphCompiled>();
+    /// <summary>Save a document as a graph (body: project_id, name, document).</summary>
+    public Task<CreativeGraphImported> ImportGraphAsync(object body, CancellationToken ct = default) => c.PostAsync("/creative/graphs", body, null, ct).As<CreativeGraphImported>();
+    public Task<ListEnvelope<CreativeGraphSummary>> ListGraphsAsync(string projectId, int? limit = null, string? cursor = null, CancellationToken ct = default)
+    {
+        var q = KavachClient.Cursor(limit, cursor);
+        q["project_id"] = projectId;
+        return c.GetAsync("/creative/graphs", ct, q).As<ListEnvelope<CreativeGraphSummary>>();
+    }
+    public Task<CreativeGraph> GetGraphAsync(string id, CancellationToken ct = default) => c.GetAsync($"/creative/graphs/{KavachClient.E(id)}", ct).As<CreativeGraph>();
+    /// <summary>Queue an execution of the graph. Retries reuse one Idempotency-Key (generated when null).
+    /// Throws <see cref="ApprovalRequiredException"/> (423) or a 403 <c>policy_denied</c>, as <c>Agents.RunAsync</c> does.</summary>
+    public Task<CreativeExecutionSubmitted> SubmitExecutionAsync(string graphId, object? body = null, string? idempotencyKey = null, CancellationToken ct = default) =>
+        c.PostAsync($"/creative/graphs/{KavachClient.E(graphId)}/executions", body, idempotencyKey ?? Guid.NewGuid().ToString(), ct).As<CreativeExecutionSubmitted>();
+    /// <summary>Filters: project_id (required), graph_id, status, limit, cursor.</summary>
+    public Task<ListEnvelope<CreativeExecutionSummary>> ListExecutionsAsync(IDictionary<string, object?> filters, CancellationToken ct = default) =>
+        c.GetAsync("/creative/executions", ct, filters).As<ListEnvelope<CreativeExecutionSummary>>();
+    public Task<CreativeExecution> GetExecutionAsync(string id, CancellationToken ct = default) => c.GetAsync($"/creative/executions/{KavachClient.E(id)}", ct).As<CreativeExecution>();
+    public Task<CreativeExecutionCancelResult> CancelExecutionAsync(string id, CancellationToken ct = default) => c.PostAsync($"/creative/executions/{KavachClient.E(id)}/cancel", null, null, ct).As<CreativeExecutionCancelResult>();
+    /// <summary>The asset's bytes (image, audio or video, at most 16 MiB).</summary>
+    public Task<byte[]> AssetContentAsync(string id, CancellationToken ct = default) => c.BytesAsync($"/creative/assets/{KavachClient.E(id)}/content", ct);
 }

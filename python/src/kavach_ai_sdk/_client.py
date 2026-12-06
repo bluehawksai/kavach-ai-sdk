@@ -15,7 +15,7 @@ from . import models as m
 from .auth import ApiKeyCredential, CredentialProvider, new_traceparent
 from .errors import ConnectionError, KavachError, error_from
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 DEFAULT_BASE_URL = "https://api.bluehawks.ai/api/v1"
 _RETRY_STATUS = {429, 502, 503, 504}
 _STREAM_END = {"run.completed", "run.failed", "run.cancelled", "run.approval.required"}
@@ -63,6 +63,10 @@ class Kavach:
         self.org_memory = _OrgMemory(self)
         self.me = _Me(self)
         self.mcp_servers = _McpServers(self)
+        self.mcp = _Mcp(self)
+        self.models = _Models(self)
+        self.model_factory = _ModelFactory(self)
+        self.creative = _Creative(self)
         self.a2ui = _A2ui(self)
         self.webhooks = _Webhooks(self)
         self.events = _Events(self)
@@ -137,6 +141,10 @@ class Kavach:
         h = {"Idempotency-Key": idempotency_key} if idempotency_key else None
         return self.request("POST", path, json_body=body, headers=h)
 
+    def _put(self, path: str, body: Any, idempotency_key: Optional[str] = None) -> Any:
+        h = {"Idempotency-Key": idempotency_key} if idempotency_key else None
+        return self.request("PUT", path, json_body=body, headers=h)
+
 
 def _timeout(total: float, connect: Optional[float]) -> httpx.Timeout:
     return httpx.Timeout(total, connect=connect if connect is not None else total)
@@ -194,6 +202,126 @@ class _McpServers(_Res):
     def list(self, project_id: str) -> m.McpServerList:
         """MCP servers belong to a project. Returns ``{"servers": [...]}``."""
         return self._c._get("/mcp-servers", project_id=project_id)
+
+
+class _McpTools(_Res):
+    def discover(self, server_id: str, *, project_id: Optional[str] = None, query: Optional[str] = None,
+                 tool_name: Optional[str] = None, offset: Optional[int] = None) -> m.McpToolDiscovery:
+        """A page of the server's tools; pass ``next_offset`` back as ``offset`` until it is None."""
+        return self._c._get(f"/mcp-servers/{_q(server_id)}/tools", project_id=project_id, query=query,
+                            tool_name=tool_name, offset=offset)
+
+    def call(self, server_id: str, *, project_id: str, tool_name: str, schema_digest: str,
+             arguments: Optional[Json] = None) -> m.McpToolCallResult:
+        """Call one tool (``schema_digest`` from discovery). Never retried: a repeat could act twice.
+        Raises ApprovalRequiredError (423) when policy needs a person; call again once approved."""
+        body: Json = {"project_id": project_id, "tool_name": tool_name, "schema_digest": schema_digest}
+        if arguments is not None:
+            body["arguments"] = arguments
+        return self._c._post(f"/mcp-servers/{_q(server_id)}/tools/call", body)
+
+
+class _Mcp(_Res):
+    """Tools of an approved MCP server, through Kavach's governed gateway."""
+
+    def __init__(self, c: Kavach):
+        super().__init__(c)
+        self.tools = _McpTools(c)
+
+
+class _Models(_Res):
+    def list(self, *, limit: Optional[int] = None, cursor: Optional[str] = None) -> m.ModelConfigList:
+        """The organisation's configured models."""
+        return self._c._get("/llm-configs", limit=limit, cursor=cursor)
+
+
+class _Adapters(_Res):
+    def list(self, *, limit: Optional[int] = None, cursor: Optional[str] = None) -> m.AdapterList:
+        return self._c._get("/keel/factory/adapters", limit=limit, cursor=cursor)
+    def get(self, adapter_id: str) -> m.Adapter: return self._c._get(f"/keel/factory/adapters/{_q(adapter_id)}")
+    def evaluations(self, adapter_id: str) -> m.AdapterEvaluationList: return self._c._get(f"/keel/factory/adapters/{_q(adapter_id)}/history")
+    def evaluation_status(self, adapter_id: str) -> m.AdapterEvaluationStatus: return self._c._get(f"/keel/factory/adapters/{_q(adapter_id)}/eval")
+
+    def gates(self, adapter_id: str, *, target: Optional[str] = None) -> m.AdapterGates:
+        """The promotion gates for ``target`` (``candidate`` / ``promoted``, default promoted)."""
+        return self._c._get(f"/keel/factory/adapters/{_q(adapter_id)}/gates", target=target)
+
+    def promote(self, adapter_id: str, *, target: Optional[str] = None) -> m.AdapterPromotion:
+        """Org admin. Promotes when the gates pass; promoting a promoted adapter is 409. Not retried."""
+        return self._c._post(f"/keel/factory/adapters/{_q(adapter_id)}/promote", {"target": target} if target else {})
+
+
+class _Canaries(_Res):
+    def rollback(self, canary_id: str, *, reason: Optional[str] = None) -> m.CanaryRollback:
+        """Org admin. Ends an active canary; a repeat changes nothing."""
+        return self._c._post(f"/keel/canaries/{_q(canary_id)}/rollback", {"reason": reason} if reason else {})
+
+
+class _TrainingJobs(_Res):
+    def list(self, *, limit: Optional[int] = None, cursor: Optional[str] = None) -> m.TrainingJobList:
+        return self._c._get("/keel/factory/jobs", limit=limit, cursor=cursor)
+    def get(self, job_id: str) -> m.TrainingJob: return self._c._get(f"/keel/factory/jobs/{_q(job_id)}")
+
+
+class _ModelFactory(_Res):
+    """Trained adapters, their evaluations and promotion gates, and training jobs."""
+
+    def __init__(self, c: Kavach):
+        super().__init__(c)
+        self.adapters = _Adapters(c)
+        self.canaries = _Canaries(c)
+        self.jobs = _TrainingJobs(c)
+
+
+class _CreativeNodes(_Res):
+    def list(self) -> m.CreativeNodeCatalog: return self._c._get("/creative/nodes")
+
+
+class _CreativeGraphs(_Res):
+    def compile(self, document: Json, **fields: Any) -> m.CreativeGraphCompiled:
+        """Compile a document (e.g. a ComfyUI export) without saving it."""
+        return self._c._post("/creative/graphs/compile", {"document": document, **fields})
+
+    def import_(self, *, project_id: str, name: str, document: Json, **fields: Any) -> m.CreativeGraphImported:
+        """Save a document as a graph in the project (``import`` is a Python keyword)."""
+        return self._c._post("/creative/graphs", {"project_id": project_id, "name": name, "document": document, **fields})
+
+    def list(self, *, project_id: str, limit: Optional[int] = None, cursor: Optional[str] = None) -> m.CreativeGraphSummaryList:
+        return self._c._get("/creative/graphs", project_id=project_id, limit=limit, cursor=cursor)
+
+    def get(self, graph_id: str) -> m.CreativeGraph: return self._c._get(f"/creative/graphs/{_q(graph_id)}")
+
+
+class _CreativeExecutions(_Res):
+    def submit(self, graph_id: str, body: Optional[Json] = None, *, idempotency_key: Optional[str] = None) -> m.CreativeExecutionSubmitted:
+        """Queue an execution of the graph. An Idempotency-Key is generated when not given, so
+        retries never queue a second one. Raises ApprovalRequiredError (423) or
+        PermissionDeniedError (403 ``policy_denied``) as ``agents.run`` does."""
+        return self._c._post(f"/creative/graphs/{_q(graph_id)}/executions", body or {}, idempotency_key or str(uuid.uuid4()))
+
+    def list(self, *, project_id: str, graph_id: Optional[str] = None, status: Optional[str] = None,
+             limit: Optional[int] = None, cursor: Optional[str] = None) -> m.CreativeExecutionSummaryList:
+        return self._c._get("/creative/executions", project_id=project_id, graph_id=graph_id, status=status, limit=limit, cursor=cursor)
+
+    def get(self, execution_id: str) -> m.CreativeExecution: return self._c._get(f"/creative/executions/{_q(execution_id)}")
+    def cancel(self, execution_id: str) -> m.CreativeExecutionCancelResult: return self._c._post(f"/creative/executions/{_q(execution_id)}/cancel", {})
+
+
+class _CreativeAssets(_Res):
+    def content(self, asset_id: str) -> bytes:
+        """The asset's bytes (image, audio or video, at most 16 MiB)."""
+        return self._c._send("GET", f"/creative/assets/{_q(asset_id)}/content").content
+
+
+class _Creative(_Res):
+    """Creative graphs, their governed executions and output assets."""
+
+    def __init__(self, c: Kavach):
+        super().__init__(c)
+        self.nodes = _CreativeNodes(c)
+        self.graphs = _CreativeGraphs(c)
+        self.executions = _CreativeExecutions(c)
+        self.assets = _CreativeAssets(c)
 
 
 class _Health(_Res):
@@ -430,6 +558,10 @@ class _Events(_Res):
 
 
 class _Workflows(_Res):
+    def __init__(self, c: Kavach):
+        super().__init__(c)
+        self.versions = _WorkflowVersions(c)
+
     def list(self, *, project_id: Optional[str] = None, limit: Optional[int] = None, cursor: Optional[str] = None) -> m.WorkflowList:
         """Workflow definitions you can reach, a page at a time (``next_cursor``)."""
         return self._c._get("/workflow_definitions", project_id=project_id, limit=limit, cursor=cursor)
@@ -445,6 +577,45 @@ class _Workflows(_Res):
         """
         body = {k: v for k, v in {"task": task, "input": input}.items() if v is not None}
         return self._c._post(f"/workflow_definitions/{_q(workflow_id)}/run", body, idempotency_key or str(uuid.uuid4()))
+
+
+    def create(self, *, name: str, stages: List[Json], description: Optional[str] = None,
+               idempotency_key: Optional[str] = None, **fields: Any) -> m.WorkflowCreated:
+        """Create a workflow definition (a draft until a version is published)."""
+        body: Json = {"name": name, "stages": stages, **fields}
+        if description is not None:
+            body["description"] = description
+        return self._c._post("/workflow_definitions", body, idempotency_key or str(uuid.uuid4()))
+
+    def update(self, workflow_id: str, *, idempotency_key: Optional[str] = None, **fields: Any) -> m.WorkflowUpdated:
+        """Replace the fields given (name, description, stages, nodes, edges, settings, ...)."""
+        return self._c._put(f"/workflow_definitions/{_q(workflow_id)}", fields, idempotency_key or str(uuid.uuid4()))
+
+    def validate(self, workflow_id: str, *, stages: Optional[List[Json]] = None, **fields: Any) -> m.WorkflowValidation:
+        """Run the publish checks without publishing; ``stages`` checks a draft other than the saved one."""
+        body = {k: v for k, v in {"stages": stages, **fields}.items() if v is not None}
+        return self._c._post(f"/workflow_definitions/{_q(workflow_id)}/validate", body)
+
+
+class _WorkflowVersions(_Res):
+    def publish(self, workflow_id: str, *, activate: Optional[bool] = None, change_note: Optional[str] = None,
+                idempotency_key: Optional[str] = None) -> m.WorkflowVersionPublished:
+        """Publish the saved definition as an immutable version (active unless ``activate=False``)."""
+        body = {k: v for k, v in {"activate": activate, "change_note": change_note}.items() if v is not None}
+        return self._c._post(f"/workflow_definitions/{_q(workflow_id)}/versions", body, idempotency_key or str(uuid.uuid4()))
+
+    def list(self, workflow_id: str, *, limit: Optional[int] = None, cursor: Optional[str] = None) -> m.WorkflowVersionList:
+        """Versions, newest first; walk with ``paginate(lambda c: ..., "versions")``."""
+        return self._c._get(f"/workflow_definitions/{_q(workflow_id)}/versions", limit=limit, cursor=cursor)
+
+    def get(self, workflow_id: str, version_id: str) -> m.WorkflowVersion:
+        return self._c._get(f"/workflow_definitions/{_q(workflow_id)}/versions/{_q(version_id)}")
+
+    def activate(self, workflow_id: str, version_id: str, *, reason: Optional[str] = None,
+                 idempotency_key: Optional[str] = None) -> m.WorkflowVersionActivated:
+        """Make a published version the one runs execute."""
+        return self._c._post(f"/workflow_definitions/{_q(workflow_id)}/versions/{_q(version_id)}/activate",
+                             {"reason": reason} if reason else {}, idempotency_key or str(uuid.uuid4()))
 
 
 class _WorkflowRuns(_Res):

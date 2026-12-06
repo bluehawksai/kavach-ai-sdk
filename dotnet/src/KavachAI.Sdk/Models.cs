@@ -872,6 +872,20 @@ public sealed class WorkflowList
     [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
 }
 
+/// <summary>WorkflowCreated (see openapi.json)</summary>
+public sealed class WorkflowCreated
+{
+    [JsonPropertyName("id")] public string? Id { get; set; }
+    [JsonPropertyName("org_id")] public string? OrgId { get; set; }
+    [JsonPropertyName("name")] public string? Name { get; set; }
+    [JsonPropertyName("description")] public string? Description { get; set; }
+    [JsonPropertyName("stages")] public List<JsonElement>? Stages { get; set; }
+    [JsonPropertyName("created_at")] public string? CreatedAt { get; set; }
+    [JsonPropertyName("updated_at")] public string? UpdatedAt { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
 /// <summary>WorkflowDefinitionCanary (see openapi.json)</summary>
 public sealed class WorkflowDefinitionCanary
 {
@@ -905,6 +919,31 @@ public sealed class WorkflowDefinition
     [JsonPropertyName("settings")] public JsonElement? Settings { get; set; }
     [JsonPropertyName("activated_at")] public string? ActivatedAt { get; set; }
     [JsonPropertyName("canary")] public WorkflowDefinitionCanary? Canary { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>WorkflowUpdated (see openapi.json)</summary>
+public sealed class WorkflowUpdated
+{
+    [JsonPropertyName("id")] public string? Id { get; set; }
+    [JsonPropertyName("org_id")] public string? OrgId { get; set; }
+    [JsonPropertyName("name")] public string? Name { get; set; }
+    [JsonPropertyName("description")] public string? Description { get; set; }
+    [JsonPropertyName("stages")] public List<JsonElement>? Stages { get; set; }
+    [JsonPropertyName("created_at")] public string? CreatedAt { get; set; }
+    [JsonPropertyName("updated_at")] public string? UpdatedAt { get; set; }
+    [JsonPropertyName("nodes")] public List<JsonElement>? Nodes { get; set; }
+    [JsonPropertyName("edges")] public List<JsonElement>? Edges { get; set; }
+    [JsonPropertyName("project_id")] public string? ProjectId { get; set; }
+    [JsonPropertyName("status")] public string? Status { get; set; }
+    [JsonPropertyName("latest_version")] public long? LatestVersion { get; set; }
+    [JsonPropertyName("settings")] public JsonElement? Settings { get; set; }
+    [JsonPropertyName("active_version_id")] public string? ActiveVersionId { get; set; }
+    [JsonPropertyName("active_version")] public long? ActiveVersion { get; set; }
+    [JsonPropertyName("latest_version_id")] public string? LatestVersionId { get; set; }
+    [JsonPropertyName("activated_at")] public string? ActivatedAt { get; set; }
+    [JsonPropertyName("canary")] public JsonElement? Canary { get; set; }
     /// <summary>Fields the server sent that this model does not name.</summary>
     [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
 }
@@ -1227,6 +1266,586 @@ public sealed class ServiceGrant
     [JsonPropertyName("revoked_at")] public string? RevokedAt { get; set; }
     [JsonPropertyName("revoked_by")] public string? RevokedBy { get; set; }
     [JsonPropertyName("status")] public string? Status { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>CreativeNodeCategory (see openapi.json)</summary>
+public sealed class CreativeNodeCategory
+{
+    [JsonPropertyName("group")] public string? Group { get; set; }
+    [JsonPropertyName("subgroup")] public string? Subgroup { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>CreativeNodeParams (see openapi.json)</summary>
+public sealed class CreativeNodeParams
+{
+    [JsonPropertyName("params")] public List<JsonElement>? Params { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>CreativeNode (see openapi.json)</summary>
+public sealed class CreativeNode
+{
+    [JsonPropertyName("type_id")] public string? TypeId { get; set; }
+    [JsonPropertyName("version")] public string? Version { get; set; }
+    [JsonPropertyName("display_name")] public string? DisplayName { get; set; }
+    [JsonPropertyName("category")] public CreativeNodeCategory? Category { get; set; }
+    [JsonPropertyName("description")] public string? Description { get; set; }
+    [JsonPropertyName("inputs")] public List<JsonElement>? Inputs { get; set; }
+    [JsonPropertyName("outputs")] public List<JsonElement>? Outputs { get; set; }
+    [JsonPropertyName("params")] public CreativeNodeParams? Params { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>CreativeNodeCatalog (see openapi.json)</summary>
+public sealed class CreativeNodeCatalog
+{
+    [JsonPropertyName("nodes")] public List<CreativeNode>? Nodes { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>CreativeGraphCompiled (see openapi.json)</summary>
+public sealed class CreativeGraphCompiled
+{
+    [JsonPropertyName("source_format")] public string? SourceFormat { get; set; }
+    [JsonPropertyName("import_outcome")] public string? ImportOutcome { get; set; }
+    [JsonPropertyName("executable")] public bool? Executable { get; set; }
+    [JsonPropertyName("plan_digest")] public string? PlanDigest { get; set; }
+    [JsonPropertyName("node_count")] public long? NodeCount { get; set; }
+    [JsonPropertyName("import_report")] public JsonElement? ImportReport { get; set; }
+    [JsonPropertyName("graph")] public JsonElement? Graph { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>CreativeGraphImported (see openapi.json)</summary>
+public sealed class CreativeGraphImported
+{
+    [JsonPropertyName("source_format")] public string? SourceFormat { get; set; }
+    [JsonPropertyName("import_outcome")] public string? ImportOutcome { get; set; }
+    [JsonPropertyName("executable")] public bool? Executable { get; set; }
+    [JsonPropertyName("plan_digest")] public string? PlanDigest { get; set; }
+    [JsonPropertyName("node_count")] public long? NodeCount { get; set; }
+    [JsonPropertyName("import_report")] public JsonElement? ImportReport { get; set; }
+    [JsonPropertyName("id")] public string? Id { get; set; }
+    [JsonPropertyName("project_id")] public string? ProjectId { get; set; }
+    [JsonPropertyName("name")] public string? Name { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>CreativeGraphSummary (see openapi.json)</summary>
+public sealed class CreativeGraphSummary
+{
+    [JsonPropertyName("id")] public string? Id { get; set; }
+    [JsonPropertyName("name")] public string? Name { get; set; }
+    [JsonPropertyName("source_format")] public string? SourceFormat { get; set; }
+    [JsonPropertyName("import_outcome")] public string? ImportOutcome { get; set; }
+    [JsonPropertyName("executable")] public bool? Executable { get; set; }
+    [JsonPropertyName("node_count")] public long? NodeCount { get; set; }
+    [JsonPropertyName("created_at")] public string? CreatedAt { get; set; }
+    [JsonPropertyName("last_run_at")] public string? LastRunAt { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>CreativeGraph (see openapi.json)</summary>
+public sealed class CreativeGraph
+{
+    [JsonPropertyName("id")] public string? Id { get; set; }
+    [JsonPropertyName("project_id")] public string? ProjectId { get; set; }
+    [JsonPropertyName("name")] public string? Name { get; set; }
+    [JsonPropertyName("source_format")] public string? SourceFormat { get; set; }
+    [JsonPropertyName("import_outcome")] public string? ImportOutcome { get; set; }
+    [JsonPropertyName("document")] public JsonElement? Document { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>CreativeExecutionSubmitted (see openapi.json)</summary>
+public sealed class CreativeExecutionSubmitted
+{
+    [JsonPropertyName("id")] public string? Id { get; set; }
+    [JsonPropertyName("status")] public string? Status { get; set; }
+    [JsonPropertyName("detail")] public string? Detail { get; set; }
+    [JsonPropertyName("idempotent_replay")] public bool? IdempotentReplay { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>CreativeExecutionSummary (see openapi.json)</summary>
+public sealed class CreativeExecutionSummary
+{
+    [JsonPropertyName("id")] public string? Id { get; set; }
+    [JsonPropertyName("graph_id")] public string? GraphId { get; set; }
+    [JsonPropertyName("project_id")] public string? ProjectId { get; set; }
+    [JsonPropertyName("status")] public string? Status { get; set; }
+    [JsonPropertyName("plan_digest")] public string? PlanDigest { get; set; }
+    [JsonPropertyName("attempt")] public long? Attempt { get; set; }
+    [JsonPropertyName("error_code")] public string? ErrorCode { get; set; }
+    [JsonPropertyName("error_message")] public string? ErrorMessage { get; set; }
+    [JsonPropertyName("created_at")] public string? CreatedAt { get; set; }
+    [JsonPropertyName("started_at")] public string? StartedAt { get; set; }
+    [JsonPropertyName("ended_at")] public string? EndedAt { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>CreativeExecutionEvent (see openapi.json)</summary>
+public sealed class CreativeExecutionEvent
+{
+    [JsonPropertyName("kind")] public string? Kind { get; set; }
+    [JsonPropertyName("node")] public string? Node { get; set; }
+    [JsonPropertyName("payload")] public JsonElement? Payload { get; set; }
+    [JsonPropertyName("at")] public string? At { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>CreativeExecutionAsset (see openapi.json)</summary>
+public sealed class CreativeExecutionAsset
+{
+    [JsonPropertyName("id")] public string? Id { get; set; }
+    [JsonPropertyName("node")] public string? Node { get; set; }
+    [JsonPropertyName("asset_type")] public string? AssetType { get; set; }
+    [JsonPropertyName("mime_type")] public string? MimeType { get; set; }
+    [JsonPropertyName("byte_size")] public long? ByteSize { get; set; }
+    [JsonPropertyName("checksum_sha256")] public string? ChecksumSha256 { get; set; }
+    [JsonPropertyName("width")] public long? Width { get; set; }
+    [JsonPropertyName("height")] public long? Height { get; set; }
+    [JsonPropertyName("created_at")] public string? CreatedAt { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>CreativeExecution (see openapi.json)</summary>
+public sealed class CreativeExecution
+{
+    [JsonPropertyName("id")] public string? Id { get; set; }
+    [JsonPropertyName("graph_id")] public string? GraphId { get; set; }
+    [JsonPropertyName("project_id")] public string? ProjectId { get; set; }
+    [JsonPropertyName("status")] public string? Status { get; set; }
+    [JsonPropertyName("plan_digest")] public string? PlanDigest { get; set; }
+    [JsonPropertyName("attempt")] public long? Attempt { get; set; }
+    [JsonPropertyName("error_code")] public string? ErrorCode { get; set; }
+    [JsonPropertyName("error_message")] public string? ErrorMessage { get; set; }
+    [JsonPropertyName("created_at")] public string? CreatedAt { get; set; }
+    [JsonPropertyName("started_at")] public string? StartedAt { get; set; }
+    [JsonPropertyName("ended_at")] public string? EndedAt { get; set; }
+    [JsonPropertyName("events")] public List<CreativeExecutionEvent>? Events { get; set; }
+    [JsonPropertyName("assets")] public List<CreativeExecutionAsset>? Assets { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>CreativeExecutionCancelResult (see openapi.json)</summary>
+public sealed class CreativeExecutionCancelResult
+{
+    [JsonPropertyName("id")] public string? Id { get; set; }
+    [JsonPropertyName("status")] public string? Status { get; set; }
+    [JsonPropertyName("previous_status")] public string? PreviousStatus { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>AdapterPromotionReport (see openapi.json)</summary>
+public sealed class AdapterPromotionReport
+{
+    [JsonPropertyName("target")] public string? Target { get; set; }
+    [JsonPropertyName("approved")] public bool? Approved { get; set; }
+    [JsonPropertyName("gates")] public List<JsonElement>? Gates { get; set; }
+    [JsonPropertyName("reason")] public string? Reason { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>AdapterPromotion (see openapi.json)</summary>
+public sealed class AdapterPromotion
+{
+    [JsonPropertyName("promotion_run_id")] public string? PromotionRunId { get; set; }
+    [JsonPropertyName("adapter_id")] public string? AdapterId { get; set; }
+    [JsonPropertyName("from_status")] public string? FromStatus { get; set; }
+    [JsonPropertyName("to_status")] public string? ToStatus { get; set; }
+    [JsonPropertyName("approved")] public bool? Approved { get; set; }
+    [JsonPropertyName("report")] public AdapterPromotionReport? Report { get; set; }
+    [JsonPropertyName("production_effect")] public string? ProductionEffect { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>CanaryRollback (see openapi.json)</summary>
+public sealed class CanaryRollback
+{
+    [JsonPropertyName("status")] public string? Status { get; set; }
+    [JsonPropertyName("canary_id")] public string? CanaryId { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>WorkflowValidationKind (see openapi.json)</summary>
+public sealed class WorkflowValidationKind
+{
+    [JsonPropertyName("id")] public string? Id { get; set; }
+    [JsonPropertyName("kind")] public string? Kind { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>WorkflowValidationProblem (see openapi.json)</summary>
+public sealed class WorkflowValidationProblem
+{
+    [JsonPropertyName("code")] public string? Code { get; set; }
+    [JsonPropertyName("message")] public string? Message { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>WorkflowValidation (see openapi.json)</summary>
+public sealed class WorkflowValidation
+{
+    [JsonPropertyName("valid")] public bool? Valid { get; set; }
+    [JsonPropertyName("stages")] public long? Stages { get; set; }
+    [JsonPropertyName("agent_stages")] public long? AgentStages { get; set; }
+    [JsonPropertyName("kinds")] public List<WorkflowValidationKind>? Kinds { get; set; }
+    [JsonPropertyName("settings")] public JsonElement? Settings { get; set; }
+    [JsonPropertyName("replay_unsafe_stages")] public JsonElement? ReplayUnsafeStages { get; set; }
+    [JsonPropertyName("problems")] public List<WorkflowValidationProblem>? Problems { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>WorkflowVersionPublished (see openapi.json)</summary>
+public sealed class WorkflowVersionPublished
+{
+    [JsonPropertyName("version_id")] public string? VersionId { get; set; }
+    [JsonPropertyName("version_number")] public long? VersionNumber { get; set; }
+    [JsonPropertyName("status")] public string? Status { get; set; }
+    [JsonPropertyName("active")] public bool? Active { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>WorkflowVersionSummary (see openapi.json)</summary>
+public sealed class WorkflowVersionSummary
+{
+    [JsonPropertyName("version_id")] public string? VersionId { get; set; }
+    [JsonPropertyName("version_number")] public long? VersionNumber { get; set; }
+    [JsonPropertyName("change_note")] public string? ChangeNote { get; set; }
+    [JsonPropertyName("created_by")] public string? CreatedBy { get; set; }
+    [JsonPropertyName("created_at")] public string? CreatedAt { get; set; }
+    [JsonPropertyName("definition_sha256")] public string? DefinitionSha256 { get; set; }
+    [JsonPropertyName("active")] public bool? Active { get; set; }
+    [JsonPropertyName("runs")] public long? Runs { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>WorkflowActivation (see openapi.json)</summary>
+public sealed class WorkflowActivation
+{
+    [JsonPropertyName("action")] public string? Action { get; set; }
+    [JsonPropertyName("version_id")] public string? VersionId { get; set; }
+    [JsonPropertyName("previous_version_id")] public string? PreviousVersionId { get; set; }
+    [JsonPropertyName("actor_user_id")] public string? ActorUserId { get; set; }
+    [JsonPropertyName("reason")] public string? Reason { get; set; }
+    [JsonPropertyName("created_at")] public string? CreatedAt { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>WorkflowVersionList (see openapi.json)</summary>
+public sealed class WorkflowVersionList
+{
+    [JsonPropertyName("versions")] public List<WorkflowVersionSummary>? Versions { get; set; }
+    [JsonPropertyName("activations")] public List<WorkflowActivation>? Activations { get; set; }
+    [JsonPropertyName("next_cursor")] public string? NextCursor { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>WorkflowVersion (see openapi.json)</summary>
+public sealed class WorkflowVersion
+{
+    [JsonPropertyName("version_id")] public string? VersionId { get; set; }
+    [JsonPropertyName("version_number")] public long? VersionNumber { get; set; }
+    [JsonPropertyName("definition")] public JsonElement? Definition { get; set; }
+    [JsonPropertyName("definition_sha256")] public string? DefinitionSha256 { get; set; }
+    [JsonPropertyName("created_at")] public string? CreatedAt { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>WorkflowVersionActivated (see openapi.json)</summary>
+public sealed class WorkflowVersionActivated
+{
+    [JsonPropertyName("active_version_id")] public string? ActiveVersionId { get; set; }
+    [JsonPropertyName("active_version")] public long? ActiveVersion { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>McpTool (see openapi.json)</summary>
+public sealed class McpTool
+{
+    [JsonPropertyName("name")] public string? Name { get; set; }
+    [JsonPropertyName("description")] public string? Description { get; set; }
+    [JsonPropertyName("input_schema")] public JsonElement? InputSchema { get; set; }
+    [JsonPropertyName("schema_digest")] public string? SchemaDigest { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>McpToolDiscovery (see openapi.json)</summary>
+public sealed class McpToolDiscovery
+{
+    [JsonPropertyName("server_id")] public string? ServerId { get; set; }
+    [JsonPropertyName("tools")] public List<McpTool>? Tools { get; set; }
+    [JsonPropertyName("matched_tools")] public long? MatchedTools { get; set; }
+    [JsonPropertyName("total_tools")] public long? TotalTools { get; set; }
+    [JsonPropertyName("withheld_for_review")] public long? WithheldForReview { get; set; }
+    [JsonPropertyName("next_offset")] public long? NextOffset { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>McpToolCallResultCitation (see openapi.json)</summary>
+public sealed class McpToolCallResultCitation
+{
+    [JsonPropertyName("kind")] public string? Kind { get; set; }
+    [JsonPropertyName("server_id")] public string? ServerId { get; set; }
+    [JsonPropertyName("tool")] public string? Tool { get; set; }
+    [JsonPropertyName("schema_digest")] public string? SchemaDigest { get; set; }
+    [JsonPropertyName("observed_at")] public string? ObservedAt { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>McpToolCallResultDocumentPageImage (see openapi.json)</summary>
+public sealed class McpToolCallResultDocumentPageImage
+{
+    [JsonPropertyName("data")] public string? Data { get; set; }
+    [JsonPropertyName("mime_type")] public string? MimeType { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>the remote tool's output is untrusted data</summary>
+public sealed class McpToolCallResult
+{
+    [JsonPropertyName("content")] public List<JsonElement>? Content { get; set; }
+    [JsonPropertyName("structured_content")] public JsonElement? StructuredContent { get; set; }
+    [JsonPropertyName("citation")] public McpToolCallResultCitation? Citation { get; set; }
+    [JsonPropertyName("document_page_image")] public McpToolCallResultDocumentPageImage? DocumentPageImage { get; set; }
+    [JsonPropertyName("untrusted_instructions_detected")] public List<JsonElement>? UntrustedInstructionsDetected { get; set; }
+    [JsonPropertyName("notice")] public string? Notice { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>ModelConfig (see openapi.json)</summary>
+public sealed class ModelConfig
+{
+    [JsonPropertyName("id")] public string? Id { get; set; }
+    [JsonPropertyName("organization_id")] public string? OrganizationId { get; set; }
+    [JsonPropertyName("provider_id")] public string? ProviderId { get; set; }
+    [JsonPropertyName("model")] public string? Model { get; set; }
+    [JsonPropertyName("temperature")] public double? Temperature { get; set; }
+    [JsonPropertyName("max_tokens")] public long? MaxTokens { get; set; }
+    [JsonPropertyName("is_enabled")] public bool? IsEnabled { get; set; }
+    [JsonPropertyName("is_default")] public bool? IsDefault { get; set; }
+    [JsonPropertyName("storage_strategy")] public string? StorageStrategy { get; set; }
+    [JsonPropertyName("model_allowlist")] public JsonElement? ModelAllowlist { get; set; }
+    [JsonPropertyName("monthly_token_limit")] public long? MonthlyTokenLimit { get; set; }
+    [JsonPropertyName("tokens_used_this_month")] public long? TokensUsedThisMonth { get; set; }
+    [JsonPropertyName("modalities")] public List<string>? Modalities { get; set; }
+    [JsonPropertyName("modalities_detected_at")] public string? ModalitiesDetectedAt { get; set; }
+    [JsonPropertyName("api_key_set")] public bool? ApiKeySet { get; set; }
+    [JsonPropertyName("endpoint")] public string? Endpoint { get; set; }
+    [JsonPropertyName("kms_reference")] public JsonElement? KmsReference { get; set; }
+    [JsonPropertyName("key_hint")] public string? KeyHint { get; set; }
+    [JsonPropertyName("last_rotated_at")] public string? LastRotatedAt { get; set; }
+    [JsonPropertyName("created_at")] public string? CreatedAt { get; set; }
+    [JsonPropertyName("updated_at")] public string? UpdatedAt { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>AdapterSummaryLatestEval (see openapi.json)</summary>
+public sealed class AdapterSummaryLatestEval
+{
+    [JsonPropertyName("score_total")] public JsonElement? ScoreTotal { get; set; }
+    [JsonPropertyName("baseline_total")] public JsonElement? BaselineTotal { get; set; }
+    [JsonPropertyName("delta_vs_baseline")] public JsonElement? DeltaVsBaseline { get; set; }
+    [JsonPropertyName("n_items")] public JsonElement? NItems { get; set; }
+    [JsonPropertyName("n_scored")] public JsonElement? NScored { get; set; }
+    [JsonPropertyName("holdout_id")] public JsonElement? HoldoutId { get; set; }
+    [JsonPropertyName("at")] public string? At { get; set; }
+    [JsonPropertyName("frontier_model")] public JsonElement? FrontierModel { get; set; }
+    [JsonPropertyName("frontier_total")] public JsonElement? FrontierTotal { get; set; }
+    [JsonPropertyName("scorers")] public JsonElement? Scorers { get; set; }
+    [JsonPropertyName("metrics")] public JsonElement? Metrics { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>AdapterSummaryLatestRedteam (see openapi.json)</summary>
+public sealed class AdapterSummaryLatestRedteam
+{
+    [JsonPropertyName("security_score")] public JsonElement? SecurityScore { get; set; }
+    [JsonPropertyName("n_cases")] public JsonElement? NCases { get; set; }
+    [JsonPropertyName("n_failed")] public JsonElement? NFailed { get; set; }
+    [JsonPropertyName("at")] public string? At { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>AdapterSummary (see openapi.json)</summary>
+public sealed class AdapterSummary
+{
+    [JsonPropertyName("id")] public string? Id { get; set; }
+    [JsonPropertyName("organization_id")] public string? OrganizationId { get; set; }
+    [JsonPropertyName("name")] public string? Name { get; set; }
+    [JsonPropertyName("display_name")] public string? DisplayName { get; set; }
+    [JsonPropertyName("version")] public string? Version { get; set; }
+    [JsonPropertyName("foundation_model_ref")] public string? FoundationModelRef { get; set; }
+    [JsonPropertyName("task_classes")] public JsonElement? TaskClasses { get; set; }
+    [JsonPropertyName("config")] public JsonElement? Config { get; set; }
+    [JsonPropertyName("runtime_metrics")] public JsonElement? RuntimeMetrics { get; set; }
+    [JsonPropertyName("eval_metrics")] public JsonElement? EvalMetrics { get; set; }
+    [JsonPropertyName("eval_history")] public JsonElement? EvalHistory { get; set; }
+    [JsonPropertyName("verifiable")] public JsonElement? Verifiable { get; set; }
+    [JsonPropertyName("status")] public string? Status { get; set; }
+    [JsonPropertyName("training_corpus_ref")] public string? TrainingCorpusRef { get; set; }
+    [JsonPropertyName("artifact_kind")] public string? ArtifactKind { get; set; }
+    [JsonPropertyName("artifact_checksum")] public string? ArtifactChecksum { get; set; }
+    [JsonPropertyName("signature")] public string? Signature { get; set; }
+    [JsonPropertyName("parent_adapter_id")] public string? ParentAdapterId { get; set; }
+    [JsonPropertyName("promoted_by")] public string? PromotedBy { get; set; }
+    [JsonPropertyName("promoted_at")] public string? PromotedAt { get; set; }
+    [JsonPropertyName("evidence_ref")] public string? EvidenceRef { get; set; }
+    [JsonPropertyName("created_at")] public string? CreatedAt { get; set; }
+    [JsonPropertyName("deleted_at")] public string? DeletedAt { get; set; }
+    [JsonPropertyName("provenance")] public JsonElement? Provenance { get; set; }
+    [JsonPropertyName("provenance_sha256")] public string? ProvenanceSha256 { get; set; }
+    [JsonPropertyName("provenance_signature")] public string? ProvenanceSignature { get; set; }
+    [JsonPropertyName("latest_eval")] public AdapterSummaryLatestEval? LatestEval { get; set; }
+    [JsonPropertyName("latest_redteam")] public AdapterSummaryLatestRedteam? LatestRedteam { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>AdapterList (see openapi.json)</summary>
+public sealed class AdapterList
+{
+    [JsonPropertyName("adapters")] public List<AdapterSummary>? Adapters { get; set; }
+    [JsonPropertyName("total")] public long? Total { get; set; }
+    [JsonPropertyName("next_cursor")] public string? NextCursor { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>Adapter (see openapi.json)</summary>
+public sealed class Adapter
+{
+    [JsonPropertyName("id")] public string? Id { get; set; }
+    [JsonPropertyName("organization_id")] public string? OrganizationId { get; set; }
+    [JsonPropertyName("name")] public string? Name { get; set; }
+    [JsonPropertyName("display_name")] public string? DisplayName { get; set; }
+    [JsonPropertyName("version")] public string? Version { get; set; }
+    [JsonPropertyName("foundation_model_ref")] public string? FoundationModelRef { get; set; }
+    [JsonPropertyName("task_classes")] public JsonElement? TaskClasses { get; set; }
+    [JsonPropertyName("config")] public JsonElement? Config { get; set; }
+    [JsonPropertyName("runtime_metrics")] public JsonElement? RuntimeMetrics { get; set; }
+    [JsonPropertyName("eval_metrics")] public JsonElement? EvalMetrics { get; set; }
+    [JsonPropertyName("eval_history")] public JsonElement? EvalHistory { get; set; }
+    [JsonPropertyName("verifiable")] public JsonElement? Verifiable { get; set; }
+    [JsonPropertyName("status")] public string? Status { get; set; }
+    [JsonPropertyName("training_corpus_ref")] public string? TrainingCorpusRef { get; set; }
+    [JsonPropertyName("artifact_kind")] public string? ArtifactKind { get; set; }
+    [JsonPropertyName("artifact_checksum")] public string? ArtifactChecksum { get; set; }
+    [JsonPropertyName("signature")] public string? Signature { get; set; }
+    [JsonPropertyName("parent_adapter_id")] public string? ParentAdapterId { get; set; }
+    [JsonPropertyName("promoted_by")] public string? PromotedBy { get; set; }
+    [JsonPropertyName("promoted_at")] public string? PromotedAt { get; set; }
+    [JsonPropertyName("evidence_ref")] public string? EvidenceRef { get; set; }
+    [JsonPropertyName("created_at")] public string? CreatedAt { get; set; }
+    [JsonPropertyName("deleted_at")] public string? DeletedAt { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>AdapterEvaluation (see openapi.json)</summary>
+public sealed class AdapterEvaluation
+{
+    [JsonPropertyName("id")] public string? Id { get; set; }
+    [JsonPropertyName("score_total")] public JsonElement? ScoreTotal { get; set; }
+    [JsonPropertyName("baseline_total")] public JsonElement? BaselineTotal { get; set; }
+    [JsonPropertyName("delta_vs_baseline")] public JsonElement? DeltaVsBaseline { get; set; }
+    [JsonPropertyName("security_score")] public JsonElement? SecurityScore { get; set; }
+    [JsonPropertyName("source")] public string? Source { get; set; }
+    [JsonPropertyName("created_at")] public string? CreatedAt { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>AdapterEvaluationStatus (see openapi.json)</summary>
+public sealed class AdapterEvaluationStatus
+{
+    [JsonPropertyName("state")] public string? State { get; set; }
+    [JsonPropertyName("done")] public long? Done { get; set; }
+    [JsonPropertyName("total")] public long? Total { get; set; }
+    [JsonPropertyName("on_worker")] public bool? OnWorker { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>AdapterGate (see openapi.json)</summary>
+public sealed class AdapterGate
+{
+    [JsonPropertyName("name")] public string? Name { get; set; }
+    [JsonPropertyName("passed")] public bool? Passed { get; set; }
+    [JsonPropertyName("detail")] public string? Detail { get; set; }
+    [JsonPropertyName("observed")] public double? Observed { get; set; }
+    [JsonPropertyName("threshold")] public double? Threshold { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>AdapterGates (see openapi.json)</summary>
+public sealed class AdapterGates
+{
+    [JsonPropertyName("target")] public string? Target { get; set; }
+    [JsonPropertyName("approved")] public bool? Approved { get; set; }
+    [JsonPropertyName("gates")] public List<AdapterGate>? Gates { get; set; }
+    [JsonPropertyName("reason")] public string? Reason { get; set; }
+    /// <summary>Fields the server sent that this model does not name.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>TrainingJob (see openapi.json)</summary>
+public sealed class TrainingJob
+{
+    [JsonPropertyName("id")] public string? Id { get; set; }
+    [JsonPropertyName("organization_id")] public string? OrganizationId { get; set; }
+    [JsonPropertyName("dataset_id")] public string? DatasetId { get; set; }
+    [JsonPropertyName("base_model")] public string? BaseModel { get; set; }
+    [JsonPropertyName("adapter_name")] public string? AdapterName { get; set; }
+    [JsonPropertyName("backend")] public string? Backend { get; set; }
+    [JsonPropertyName("status")] public string? Status { get; set; }
+    [JsonPropertyName("claimed_by")] public string? ClaimedBy { get; set; }
+    [JsonPropertyName("result_adapter_id")] public string? ResultAdapterId { get; set; }
+    [JsonPropertyName("error")] public string? Error { get; set; }
+    [JsonPropertyName("metrics")] public JsonElement? Metrics { get; set; }
+    [JsonPropertyName("created_at")] public string? CreatedAt { get; set; }
+    [JsonPropertyName("started_at")] public string? StartedAt { get; set; }
+    [JsonPropertyName("finished_at")] public string? FinishedAt { get; set; }
+    [JsonPropertyName("corpus_screen")] public JsonElement? CorpusScreen { get; set; }
     /// <summary>Fields the server sent that this model does not name.</summary>
     [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
 }

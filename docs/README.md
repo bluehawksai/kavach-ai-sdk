@@ -4,7 +4,7 @@ Kavach is a governed agent platform. These SDKs call its public API from
 TypeScript, Python, Go, Rust, Java and .NET. All six behave the same way and
 pass the same conformance suite.
 
-**Preview (v0.1).** The API surface may change before 1.0. Pin exact versions.
+**Preview (v0.2).** The API surface may change before 1.0. Pin exact versions.
 Read [stability](stability.md).
 
 ## Start here
@@ -20,6 +20,10 @@ Read [stability](stability.md).
 - [Errors](concepts/errors.md): one error type, one subclass or predicate per status.
 - [Lists, pagination and truncation](concepts/pagination.md): the list envelope.
 - [Workflows](concepts/workflows.md): start, follow and cancel a workflow run.
+- [Workflow authoring](concepts/workflow-authoring.md): create, validate, publish and activate versions.
+- [MCP tools](concepts/mcp-tools.md): discover and call an approved MCP server's tools.
+- [Creative engine](concepts/creative-engine.md): import a graph, execute it, download its assets.
+- [Model factory](concepts/model-factory.md): models, adapters, gates, promotion and rollback.
 - [Webhook deliveries and signatures](concepts/webhook-signatures.md): verifying `X-Kavach-Signature`.
 
 ## Reference

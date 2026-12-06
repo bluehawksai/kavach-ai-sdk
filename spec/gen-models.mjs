@@ -34,8 +34,22 @@ const NAMES = {
   "departments.list": "Department", "brain.context": "BrainContextResolution", "api_keys.list": "ApiKeySummary",
   "webhooks.rotate_secret": "WebhookSecret", "webhooks.deliveries.list": "WebhookDelivery",
   "service_grants.list": "ServiceGrant", "service_grants.create": "ServiceGrant", "service_grants.revoke": "ServiceGrant",
+  "mcp.tools.discover": "McpToolDiscovery", "mcp.tools.call": "McpToolCallResult",
+  "workflows.create": "WorkflowCreated", "workflows.update": "WorkflowUpdated", "workflows.validate": "WorkflowValidation",
+  "workflows.versions.publish": "WorkflowVersionPublished", "workflows.versions.list": "WorkflowVersionList",
+  "workflows.versions.get": "WorkflowVersion", "workflows.versions.activate": "WorkflowVersionActivated",
+  "models.list": "ModelConfig", "model_factory.adapters.list": "AdapterList", "model_factory.adapters.get": "Adapter",
+  "model_factory.adapters.evaluations": "AdapterEvaluation", "model_factory.adapters.evaluation_status": "AdapterEvaluationStatus",
+  "model_factory.adapters.gates": "AdapterGates", "model_factory.adapters.promote": "AdapterPromotion",
+  "model_factory.canaries.rollback": "CanaryRollback", "model_factory.jobs.list": "TrainingJob", "model_factory.jobs.get": "TrainingJob",
+  "creative.nodes.list": "CreativeNodeCatalog", "creative.graphs.compile": "CreativeGraphCompiled", "creative.graphs.import": "CreativeGraphImported",
+  "creative.graphs.list": "CreativeGraphSummary", "creative.graphs.get": "CreativeGraph", "creative.executions.submit": "CreativeExecutionSubmitted",
+  "creative.executions.list": "CreativeExecutionSummary", "creative.executions.get": "CreativeExecution",
+  "creative.executions.cancel": "CreativeExecutionCancelResult", "creative.assets.content": "CreativeAssetContent",
 };
-const NESTED = { McpServerListServer: "McpServer", HealthReadyCheck: "HealthCheck", WorkflowListWorkflow: "Workflow", WorkflowRunListRun: "WorkflowRunSummary", BrainContextResolutionEntrie: "BrainContextEntry" };
+const NESTED = { McpServerListServer: "McpServer", HealthReadyCheck: "HealthCheck", WorkflowListWorkflow: "Workflow", WorkflowRunListRun: "WorkflowRunSummary", BrainContextResolutionEntrie: "BrainContextEntry",
+  CreativeNodeCatalogNode: "CreativeNode", WorkflowVersionListVersion: "WorkflowVersionSummary", WorkflowVersionListActivation: "WorkflowActivation",
+  McpToolDiscoveryTool: "McpTool", AdapterListAdapter: "AdapterSummary", AdapterGatesGate: "AdapterGate" };
 const ENVELOPE = new Set(["items", "total", "returned", "limit", "truncated", "ordering", "continuation", "truncation", "next_cursor"]);
 
 const pascal = (s) => s.replace(/(^|[_\-.\s])(\w)/g, (_, __, c) => c.toUpperCase());

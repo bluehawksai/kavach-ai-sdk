@@ -67,6 +67,44 @@ const server = createServer(async (req, res) => {
   if (p === "/api/v1/agents/denied/run") return json(res, 403, { detail: "blocked by policy", code: "policy_denied", rule_id: "rule-7" });
   if (p === "/api/v1/agents/conflict/run") return json(res, 409, { error: "idempotency_key_conflict", message: "different request" });
 
+  // v0.2: MCP tools (26), workflow authoring (27), model factory (28), creative engine (29-31).
+  const M = req.method;
+  if (p === "/api/v1/mcp-servers/m1/tools")
+    return json(res, 200, { server_id: "m1", tools: [{ name: "search", schema_digest: "sha256:abc" }], matched_tools: 2, total_tools: 2, withheld_for_review: 0, next_offset: null });
+  if (p === "/api/v1/mcp-servers/m1/tools/call" && M === "POST") return json(res, 200, { content: [{ type: "text", text: "found" }], untrusted_instructions_detected: [] });
+  if (p === "/api/v1/mcp-servers/locked/tools/call") return json(res, 423, { detail: "needs approval", code: "approval_required", approval_id: "ap1" });
+  if (p === "/api/v1/mcp-servers/flaky/tools/call") return json(res, 502, { error: { code: "mcp_upstream_error", message: "the MCP server failed" } });
+  const wf2 = { id: "w2", org_id: "o1", name: "Intake", description: "", stages: [{ id: "s1", kind: "transform" }], created_at: "2026-12-05T00:00:00Z", updated_at: "2026-12-05T00:00:00Z" };
+  if (p === "/api/v1/workflow_definitions" && M === "POST") return json(res, 200, { ...wf2, ...JSON.parse(body || "{}") });
+  if (p === "/api/v1/workflow_definitions/w2" && M === "PUT") return json(res, 200, { ...wf2, ...JSON.parse(body || "{}"), status: "draft" });
+  if (p === "/api/v1/workflow_definitions/w2/validate" && M === "POST") return json(res, 200, { valid: true, stages: 1, agent_stages: 0, problems: [] });
+  if (p === "/api/v1/workflow_definitions/w2/versions" && M === "POST") return json(res, 200, { version_id: "v1", version_number: 1, status: "published", active: true });
+  if (p === "/api/v1/workflow_definitions/w2/versions") {
+    const page = { "": { versions: [{ version_id: "v2", version_number: 2 }], next_cursor: "vc2" }, vc2: { versions: [{ version_id: "v1", version_number: 1 }], next_cursor: null } }[url.searchParams.get("cursor") ?? ""];
+    return page ? json(res, 200, { ...page, activations: [] }) : json(res, 400, { error: { code: "invalid_cursor", message: "bad cursor" } });
+  }
+  if (p === "/api/v1/workflow_definitions/w2/versions/v1") return json(res, 200, { version_id: "v1", version_number: 1, definition: {}, definition_sha256: "abc", created_at: "2026-12-05T00:00:00Z" });
+  if (p === "/api/v1/workflow_definitions/w2/versions/v1/activate" && M === "POST") return json(res, 200, { active_version_id: "v1", active_version: 1 });
+  if (p === "/api/v1/llm-configs") return json(res, 200, { items: [{ id: "lc1", provider: "openai" }], total: 1, next_cursor: null });
+  if (p === "/api/v1/keel/factory/adapters") return json(res, 200, { adapters: [{ id: "ad1", name: "support", status: "candidate" }], total: 1, next_cursor: null });
+  if (p === "/api/v1/keel/factory/adapters/ad1") return json(res, 200, { id: "ad1", name: "support", status: "candidate" });
+  if (p === "/api/v1/keel/factory/adapters/ad1/gates") return json(res, 200, { target: url.searchParams.get("target") ?? "promoted", approved: true, gates: [] });
+  if (p === "/api/v1/keel/factory/adapters/ad1/promote" && M === "POST")
+    return json(res, 200, { promotion_run_id: "pr1", adapter_id: "ad1", from_status: "candidate", to_status: JSON.parse(body || "{}").target ?? "promoted", approved: true });
+  if (p === "/api/v1/keel/canaries/cn1/rollback" && M === "POST") return json(res, 200, { status: "rolled_back", canary_id: "cn1" });
+  if (p === "/api/v1/creative/graphs/g1/executions" && M === "POST") {
+    state.submits = (state.submits ?? 0) + 1;
+    if (state.submits === 1) return json(res, 503, { detail: "busy" }, { "retry-after": "0" });
+    return json(res, 200, { id: "e1", status: "queued", idempotent_replay: false });
+  }
+  if (p === "/api/v1/creative/graphs/locked/executions") return json(res, 423, { detail: "needs approval", code: "approval_required", approval_id: "ap1" });
+  if (p === "/api/v1/creative/graphs/denied/executions") return json(res, 403, { detail: "blocked by policy", code: "policy_denied", rule_id: "rule-7" });
+  if (p === "/api/v1/creative/executions/e1/cancel" && M === "POST") return json(res, 200, { id: "e1", status: "cancelled", previous_status: "running" });
+  if (p === "/api/v1/creative/assets/as1/content") {
+    res.writeHead(200, { "content-type": "image/png", etag: "sha" });
+    return res.end(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0x01, 0x02, 0xff]));
+  }
+
   // Workflows (scenario 20) and organisation reads (scenario 21).
   const wf = { id: "w1", org_id: "o1", name: "Intake", description: "", stages: [], project_id: "p1", status: "active", created_at: "2026-12-05T00:00:00Z", updated_at: "2026-12-05T00:00:00Z" };
   const wr = { id: "wr1", workflow_id: "w1", org_id: "o1", status: "running", started_at: "2026-12-05T00:00:00Z", workflow_version_id: "v1", depth: 0, executions: 1, lease_active: true };

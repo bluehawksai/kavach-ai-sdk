@@ -15,16 +15,19 @@ Base URL: `https://api.bluehawks.ai/api/v1`. Every operation needs `Authorizatio
 | [Governance](governance.md) | `governance.approvals.list`, `governance.approvals.get`, `governance.approvals.decide`, `governance.approvals.status`, `governance.policies.list`, `governance.approval_rules.list`, `governance.consents.me`, `governance.compliance_report` |
 | [Organisation memory](org_memory.md) | `org_memory.list`, `org_memory.propose`, `org_memory.get`, `org_memory.pending` |
 | [My agent memories](me.md) | `me.agent_memories.list`, `me.agent_memories.forget`, `me.agent_memories.keep`, `me.agent_memories.restore` |
-| [MCP servers](mcp.md) | `mcp.servers.list` |
+| [MCP servers and tools](mcp.md) | `mcp.servers.list`, `mcp.tools.discover`, `mcp.tools.call` |
 | [A2UI](a2ui.md) | `a2ui.catalog`, `a2ui.interactions` |
 | [Webhooks](webhooks.md) | `webhooks.list`, `webhooks.create`, `webhooks.get`, `webhooks.rotate_secret`, `webhooks.deliveries.list` |
 | [Domain events](events.md) | `events.snapshot` |
-| [Workflows](workflows.md) | `workflows.list`, `workflows.get`, `workflows.run` |
+| [Workflows](workflows.md) | `workflows.list`, `workflows.create`, `workflows.get`, `workflows.update`, `workflows.run`, `workflows.validate`, `workflows.versions.publish`, `workflows.versions.list`, `workflows.versions.get`, `workflows.versions.activate` |
 | [Workflow runs](workflow_runs.md) | `workflow_runs.list`, `workflow_runs.get`, `workflow_runs.cancel` |
 | [Departments](departments.md) | `departments.list` |
 | [Brain context](brain.md) | `brain.context` |
 | [API keys](api_keys.md) | `api_keys.list` |
 | [Service grants](service_grants.md) | `service_grants.list`, `service_grants.create`, `service_grants.revoke` |
+| [Creative engine](creative.md) | `creative.nodes.list`, `creative.graphs.compile`, `creative.graphs.import`, `creative.graphs.list`, `creative.graphs.get`, `creative.executions.submit`, `creative.executions.list`, `creative.executions.get`, `creative.executions.cancel`, `creative.assets.content` |
+| [Model factory](model_factory.md) | `model_factory.adapters.promote`, `model_factory.canaries.rollback`, `model_factory.adapters.list`, `model_factory.adapters.get`, `model_factory.adapters.evaluations`, `model_factory.adapters.evaluation_status`, `model_factory.adapters.gates`, `model_factory.jobs.list`, `model_factory.jobs.get` |
+| [Models](models.md) | `models.list` |
 
 ## Shared schemas
 

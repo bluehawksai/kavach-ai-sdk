@@ -214,4 +214,87 @@ public class ConformanceTests
         Assert.True(l4.Count(r => r!["path"]!.GetValue<string>() == "/api/v1/runs/r4/events") <= 2);
         Assert.Contains(l4, r => r!["method"]!.GetValue<string>() == "GET" && r!["path"]!.GetValue<string>() == "/api/v1/runs/r4");
     }
+
+    static string S(JsonNode? r, string k) => r?[k]?.GetValue<string>() ?? "";
+    static bool Same(string json, JsonNode? n) => JsonNode.DeepEquals(JsonNode.Parse(json), n);
+
+    // v0.2 scenarios 26-31.
+    [Fact]
+    public async Task ConformanceV02()
+    {
+        if (string.IsNullOrEmpty(Base)) return; // KAVACH_MOCK_URL not set
+        var k = new KavachClient(new KavachOptions { ApiKey = "bsk_test", BaseUrl = Base + "/api/v1" });
+
+        await Reset();                                                                           // 26
+        var d = await k.Mcp.DiscoverToolsAsync("m1", new Dictionary<string, object?> { ["project_id"] = "p1", ["offset"] = 1 });
+        Assert.Equal("search", d.Tools![0].Name);
+        var call = JsonNode.Parse("""{"project_id":"p1","tool_name":"search","schema_digest":"sha256:abc","arguments":{"q":"x"}}""")!;
+        Assert.Single((await k.Mcp.CallToolAsync("m1", call)).Content!);
+        Assert.Equal("ap1", (await Assert.ThrowsAsync<ApprovalRequiredException>(() => k.Mcp.CallToolAsync("locked", call))).ApprovalId);
+        Assert.Equal(502, (await Assert.ThrowsAnyAsync<KavachException>(() => k.Mcp.CallToolAsync("flaky", call))).Status);
+        var l = await Log();
+        Assert.Contains("project_id=p1", S(l[0], "query"));
+        Assert.Contains("offset=1", S(l[0], "query"));
+        Assert.Equal("/api/v1/mcp-servers/m1/tools/call", S(l[1], "path"));
+        Assert.True(JsonNode.DeepEquals(call, l[1]!["body"]));
+        Assert.Equal(1, l.Count(r => S(r, "path") == "/api/v1/mcp-servers/locked/tools/call"));
+        Assert.Equal(1, l.Count(r => S(r, "path") == "/api/v1/mcp-servers/flaky/tools/call"));
+
+        await Reset();                                                                           // 27
+        var def = JsonNode.Parse("""{"name":"Intake","stages":[{"id":"s1","kind":"transform"}]}""")!;
+        Assert.Equal("w2", (await k.Workflows.CreateAsync(def)).Id);
+        await k.Workflows.UpdateAsync("w2", new Dictionary<string, object?> { ["description"] = "d" });
+        Assert.True((await k.Workflows.ValidateAsync("w2")).Valid);
+        Assert.Equal(1, (await k.Workflows.Versions.PublishAsync("w2", new Dictionary<string, object?> { ["change_note"] = "first" })).VersionNumber);
+        var vids = new List<string>();
+        await foreach (var v in Kavach.PaginateAsync(cur => k.Workflows.Versions.ListAsync("w2", 1, cur), p => p.Versions, p => p.NextCursor)) vids.Add(v.VersionId!);
+        Assert.Equal(new[] { "v2", "v1" }, vids);
+        Assert.Equal(1, (await k.Workflows.Versions.GetAsync("w2", "v1")).VersionNumber);
+        Assert.Equal("v1", (await k.Workflows.Versions.ActivateAsync("w2", "v1", "go")).ActiveVersionId);
+        l = await Log();
+        Assert.Equal("POST /api/v1/workflow_definitions", $"{S(l[0], "method")} {S(l[0], "path")}");
+        Assert.True(JsonNode.DeepEquals(def, l[0]!["body"]));
+        Assert.Equal("PUT", S(l[1], "method"));
+        Assert.True(Same("""{"description":"d"}""", l[1]!["body"]));
+        Assert.True(Same("""{"change_note":"first"}""", l[3]!["body"]));
+        foreach (var i in new[] { 0, 1, 3, 7 }) Assert.NotEqual("", Hdr(l[i], "idempotency-key"));
+        Assert.Equal("?limit=1", S(l[4], "query"));
+        Assert.Equal("?limit=1&cursor=vc2", S(l[5], "query"));
+        Assert.Equal("/api/v1/workflow_definitions/w2/versions/v1/activate", S(l[7], "path"));
+        Assert.True(Same("""{"reason":"go"}""", l[7]!["body"]));
+
+        await Reset();                                                                           // 28
+        Assert.Single((await k.ListModelsAsync()).Items!);
+        Assert.Equal("ad1", (await k.ModelFactory.ListAdaptersAsync()).Adapters![0].Id);
+        Assert.Equal("candidate", (await k.ModelFactory.GetAdapterAsync("ad1")).Status);
+        Assert.True((await k.ModelFactory.AdapterGatesAsync("ad1", "promoted")).Approved);
+        Assert.Equal("promoted", (await k.ModelFactory.PromoteAdapterAsync("ad1", "promoted")).ToStatus);
+        Assert.Equal("rolled_back", (await k.ModelFactory.RollbackCanaryAsync("cn1", "bad")).Status);
+        l = await Log();
+        Assert.Contains("target=promoted", S(l[3], "query"));
+        Assert.True(Same("""{"target":"promoted"}""", l[4]!["body"]));
+        Assert.Equal("/api/v1/keel/canaries/cn1/rollback", S(l[5], "path"));
+        Assert.True(Same("""{"reason":"bad"}""", l[5]!["body"]));
+
+        await Reset();                                                                           // 29
+        var sub = await k.Creative.SubmitExecutionAsync("g1");
+        Assert.Equal(("e1", "queued"), (sub.Id, sub.Status));
+        l = await Log();
+        Assert.Equal(2, l.Count);
+        Assert.NotEqual("", Hdr(l[0], "idempotency-key"));
+        Assert.Equal(Hdr(l[0], "idempotency-key"), Hdr(l[1], "idempotency-key"));
+        await Reset();
+        await k.Creative.SubmitExecutionAsync("g1", null, "k-1");
+        Assert.All(await Log(), r => Assert.Equal("k-1", Hdr(r, "idempotency-key")));
+        Assert.Equal("ap1", (await Assert.ThrowsAsync<ApprovalRequiredException>(() => k.Creative.SubmitExecutionAsync("locked"))).ApprovalId);
+        Assert.Equal("policy_denied", (await Assert.ThrowsAsync<PermissionDeniedException>(() => k.Creative.SubmitExecutionAsync("denied"))).Code);
+
+        await Reset();                                                                           // 30
+        var cr = await k.Creative.CancelExecutionAsync("e1");
+        Assert.Equal(("cancelled", "running"), (cr.Status, cr.PreviousStatus));
+        l = await Log();
+        Assert.Equal("POST /api/v1/creative/executions/e1/cancel", $"{S(l[0], "method")} {S(l[0], "path")}");
+
+        Assert.Equal(new byte[] { 0x89, 0x50, 0x4e, 0x47, 0, 1, 2, 0xff }, await k.Creative.AssetContentAsync("as1")); // 31
+    }
 }

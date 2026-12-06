@@ -20,7 +20,7 @@ import (
 	"time"
 )
 
-const Version = "0.1.0"
+const Version = "0.2.0"
 const DefaultBaseURL = "https://api.bluehawks.ai/api/v1"
 
 // M is a JSON object.
@@ -57,6 +57,10 @@ type Client struct {
 	Brain         *BrainService
 	APIKeys       *APIKeysService
 	ServiceGrants *ServiceGrantsService
+	MCP           *MCPService
+	Models        *ModelsService
+	ModelFactory  *ModelFactoryService
+	Creative      *CreativeService
 }
 
 type Option func(*Client)
@@ -122,12 +126,16 @@ func New(opts ...Option) (*Client, error) {
 	c.A2UI = &A2UIService{c}
 	c.Webhooks = &WebhooksService{c, &WebhookDeliveriesService{c}}
 	c.Events = &EventsService{c}
-	c.Workflows = &WorkflowsService{c}
+	c.Workflows = &WorkflowsService{c, &WorkflowVersionsService{c}}
 	c.WorkflowRuns = &WorkflowRunsService{c}
 	c.Departments = &DepartmentsService{c}
 	c.Brain = &BrainService{c}
 	c.APIKeys = &APIKeysService{c}
 	c.ServiceGrants = &ServiceGrantsService{c}
+	c.MCP = &MCPService{&MCPToolsService{c}}
+	c.Models = &ModelsService{c}
+	c.ModelFactory = &ModelFactoryService{&AdaptersService{c}, &CanariesService{c}, &TrainingJobsService{c}}
+	c.Creative = &CreativeService{&CreativeNodesService{c}, &CreativeGraphsService{c}, &CreativeExecutionsService{c}, &CreativeAssetsService{c}}
 	return c, nil
 }
 

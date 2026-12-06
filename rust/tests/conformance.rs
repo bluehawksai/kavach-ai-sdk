@@ -237,4 +237,95 @@ async fn conformance() {
     let l = log(&b).await;
     assert!(l.iter().filter(|r| r["path"] == "/api/v1/runs/r4/events").count() <= 2);
     assert!(l.iter().any(|r| r["method"] == "GET" && r["path"] == "/api/v1/runs/r4"));
+    conformance_v02().await;
+}
+
+// v0.2 scenarios 26-31, run after the others: one mock, one sequence.
+async fn conformance_v02() {
+    use futures_util::StreamExt;
+    use kavach_ai_sdk::{paginate, CursorPage};
+    use serde_json::json;
+    let Some(b) = base() else { eprintln!("KAVACH_MOCK_URL not set; skipped"); return };
+    let k = Kavach::new("bsk_test", format!("{b}/api/v1"));
+    let count = |l: &[Value], p: &str| l.iter().filter(|r| r["path"] == p).count();
+
+    // 26
+    reset(&b).await;
+    let d = k.discover_mcp_tools("m1", &[("project_id", "p1".into()), ("offset", "1".into())]).await.unwrap();
+    assert_eq!(d.tools.unwrap()[0].name.as_deref(), Some("search"));
+    let call = json!({"project_id": "p1", "tool_name": "search", "schema_digest": "sha256:abc", "arguments": {"q": "x"}});
+    assert_eq!(k.call_mcp_tool("m1", &call).await.unwrap().content.unwrap().len(), 1);
+    let e = k.call_mcp_tool("locked", &call).await.unwrap_err();
+    assert!(e.is_approval_required());
+    assert_eq!(e.approval_id(), Some("ap1"));
+    assert_eq!(k.call_mcp_tool("flaky", &call).await.unwrap_err().status, Some(502));
+    let l = log(&b).await;
+    let q = l[0]["query"].as_str().unwrap();
+    assert!(q.contains("project_id=p1") && q.contains("offset=1"), "{q}");
+    assert_eq!((l[1]["path"].as_str(), &l[1]["body"]), (Some("/api/v1/mcp-servers/m1/tools/call"), &call));
+    assert_eq!(count(&l, "/api/v1/mcp-servers/locked/tools/call"), 1);
+    assert_eq!(count(&l, "/api/v1/mcp-servers/flaky/tools/call"), 1);
+
+    // 27
+    reset(&b).await;
+    let def = json!({"name": "Intake", "stages": [{"id": "s1", "kind": "transform"}]});
+    assert_eq!(k.create_workflow(&def, None).await.unwrap().id.as_deref(), Some("w2"));
+    k.update_workflow("w2", &json!({"description": "d"}), None).await.unwrap();
+    assert_eq!(k.validate_workflow("w2", &json!({})).await.unwrap().valid, Some(true));
+    assert_eq!(k.publish_workflow_version("w2", &json!({"change_note": "first"}), None).await.unwrap().version_number, Some(1));
+    let ids: Vec<String> = paginate(|cursor| { let k = k.clone(); async move { k.list_workflow_versions("w2", &CursorPage { limit: Some(1), cursor }).await } })
+        .map(|v| v.unwrap().version_id.unwrap())
+        .collect()
+        .await;
+    assert_eq!(ids, ["v2", "v1"]);
+    assert_eq!(k.get_workflow_version("w2", "v1").await.unwrap().version_number, Some(1));
+    assert_eq!(k.activate_workflow_version("w2", "v1", Some("go"), None).await.unwrap().active_version_id.as_deref(), Some("v1"));
+    let l = log(&b).await;
+    assert_eq!((l[0]["method"].as_str(), l[0]["path"].as_str(), &l[0]["body"]), (Some("POST"), Some("/api/v1/workflow_definitions"), &def));
+    assert_eq!((l[1]["method"].as_str(), &l[1]["body"]), (Some("PUT"), &json!({"description": "d"})));
+    assert_eq!(l[3]["body"], json!({"change_note": "first"}));
+    for i in [0, 1, 3, 7] { assert!(!h(&l[i], "idempotency-key").is_empty(), "{i}"); }
+    assert_eq!((l[4]["query"].as_str(), l[5]["query"].as_str()), (Some("?limit=1"), Some("?limit=1&cursor=vc2")));
+    assert_eq!((l[7]["path"].as_str(), &l[7]["body"]), (Some("/api/v1/workflow_definitions/w2/versions/v1/activate"), &json!({"reason": "go"})));
+
+    // 28
+    reset(&b).await;
+    assert_eq!(k.list_models(&CursorPage::default()).await.unwrap().items.len(), 1);
+    assert_eq!(k.list_adapters(&CursorPage::default()).await.unwrap().adapters.unwrap()[0].id.as_deref(), Some("ad1"));
+    assert_eq!(k.get_adapter("ad1").await.unwrap().status.as_deref(), Some("candidate"));
+    assert_eq!(k.adapter_gates("ad1", Some("promoted")).await.unwrap().approved, Some(true));
+    assert_eq!(k.promote_adapter("ad1", Some("promoted")).await.unwrap().to_status.as_deref(), Some("promoted"));
+    assert_eq!(k.rollback_canary("cn1", Some("bad")).await.unwrap().status.as_deref(), Some("rolled_back"));
+    let l = log(&b).await;
+    assert!(l[3]["query"].as_str().unwrap().contains("target=promoted"));
+    assert_eq!(l[4]["body"], json!({"target": "promoted"}));
+    assert_eq!((l[5]["path"].as_str(), &l[5]["body"]), (Some("/api/v1/keel/canaries/cn1/rollback"), &json!({"reason": "bad"})));
+
+    // 29
+    reset(&b).await;
+    let r = k.submit_creative_execution("g1", &json!({}), None).await.unwrap();
+    assert_eq!((r.id.as_deref(), r.status.as_deref()), (Some("e1"), Some("queued")));
+    let l = log(&b).await;
+    assert_eq!(l.len(), 2);
+    assert!(!h(&l[0], "idempotency-key").is_empty());
+    assert_eq!(h(&l[0], "idempotency-key"), h(&l[1], "idempotency-key"));
+    reset(&b).await;
+    k.submit_creative_execution("g1", &json!({}), Some("k-1")).await.unwrap();
+    assert!(log(&b).await.iter().all(|r| h(r, "idempotency-key") == "k-1"));
+    let e = k.submit_creative_execution("locked", &json!({}), None).await.unwrap_err();
+    assert!(e.is_approval_required());
+    assert_eq!(e.approval_id(), Some("ap1"));
+    let e = k.submit_creative_execution("denied", &json!({}), None).await.unwrap_err();
+    assert!(e.is_permission_denied());
+    assert_eq!(e.code.as_deref(), Some("policy_denied"));
+
+    // 30
+    reset(&b).await;
+    let c = k.cancel_creative_execution("e1").await.unwrap();
+    assert_eq!((c.status.as_deref(), c.previous_status.as_deref()), (Some("cancelled"), Some("running")));
+    let l = log(&b).await;
+    assert_eq!((l[0]["method"].as_str(), l[0]["path"].as_str()), (Some("POST"), Some("/api/v1/creative/executions/e1/cancel")));
+
+    // 31
+    assert_eq!(k.creative_asset_content("as1").await.unwrap(), vec![0x89, 0x50, 0x4e, 0x47, 0, 1, 2, 0xff]);
 }

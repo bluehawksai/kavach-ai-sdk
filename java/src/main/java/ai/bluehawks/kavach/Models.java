@@ -755,6 +755,17 @@ public final class Models {
         @JsonProperty("next_cursor") public String nextCursor;
     }
 
+    /** WorkflowCreated (see openapi.json) */
+    public static class WorkflowCreated extends Model {
+        @JsonProperty("id") public String id;
+        @JsonProperty("org_id") public String orgId;
+        @JsonProperty("name") public String name;
+        @JsonProperty("description") public String description;
+        @JsonProperty("stages") public List<JsonNode> stages;
+        @JsonProperty("created_at") public String createdAt;
+        @JsonProperty("updated_at") public String updatedAt;
+    }
+
     /** WorkflowDefinitionCanary (see openapi.json) */
     public static class WorkflowDefinitionCanary extends Model {
         @JsonProperty("version_id") public String versionId;
@@ -784,6 +795,28 @@ public final class Models {
         @JsonProperty("settings") public JsonNode settings;
         @JsonProperty("activated_at") public String activatedAt;
         @JsonProperty("canary") public WorkflowDefinitionCanary canary;
+    }
+
+    /** WorkflowUpdated (see openapi.json) */
+    public static class WorkflowUpdated extends Model {
+        @JsonProperty("id") public String id;
+        @JsonProperty("org_id") public String orgId;
+        @JsonProperty("name") public String name;
+        @JsonProperty("description") public String description;
+        @JsonProperty("stages") public List<JsonNode> stages;
+        @JsonProperty("created_at") public String createdAt;
+        @JsonProperty("updated_at") public String updatedAt;
+        @JsonProperty("nodes") public List<JsonNode> nodes;
+        @JsonProperty("edges") public List<JsonNode> edges;
+        @JsonProperty("project_id") public String projectId;
+        @JsonProperty("status") public String status;
+        @JsonProperty("latest_version") public Long latestVersion;
+        @JsonProperty("settings") public JsonNode settings;
+        @JsonProperty("active_version_id") public String activeVersionId;
+        @JsonProperty("active_version") public Long activeVersion;
+        @JsonProperty("latest_version_id") public String latestVersionId;
+        @JsonProperty("activated_at") public String activatedAt;
+        @JsonProperty("canary") public JsonNode canary;
     }
 
     /** WorkflowRunStarted (see openapi.json) */
@@ -1052,5 +1085,459 @@ public final class Models {
         @JsonProperty("revoked_at") public String revokedAt;
         @JsonProperty("revoked_by") public String revokedBy;
         @JsonProperty("status") public String status;
+    }
+
+    /** CreativeNodeCategory (see openapi.json) */
+    public static class CreativeNodeCategory extends Model {
+        @JsonProperty("group") public String group;
+        @JsonProperty("subgroup") public String subgroup;
+    }
+
+    /** CreativeNodeParams (see openapi.json) */
+    public static class CreativeNodeParams extends Model {
+        @JsonProperty("params") public List<JsonNode> params;
+    }
+
+    /** CreativeNode (see openapi.json) */
+    public static class CreativeNode extends Model {
+        @JsonProperty("type_id") public String typeId;
+        @JsonProperty("version") public String version;
+        @JsonProperty("display_name") public String displayName;
+        @JsonProperty("category") public CreativeNodeCategory category;
+        @JsonProperty("description") public String description;
+        @JsonProperty("inputs") public List<JsonNode> inputs;
+        @JsonProperty("outputs") public List<JsonNode> outputs;
+        @JsonProperty("params") public CreativeNodeParams params;
+    }
+
+    /** CreativeNodeCatalog (see openapi.json) */
+    public static class CreativeNodeCatalog extends Model {
+        @JsonProperty("nodes") public List<CreativeNode> nodes;
+    }
+
+    /** CreativeGraphCompiled (see openapi.json) */
+    public static class CreativeGraphCompiled extends Model {
+        @JsonProperty("source_format") public String sourceFormat;
+        @JsonProperty("import_outcome") public String importOutcome;
+        @JsonProperty("executable") public Boolean executable;
+        @JsonProperty("plan_digest") public String planDigest;
+        @JsonProperty("node_count") public Long nodeCount;
+        @JsonProperty("import_report") public JsonNode importReport;
+        @JsonProperty("graph") public JsonNode graph;
+    }
+
+    /** CreativeGraphImported (see openapi.json) */
+    public static class CreativeGraphImported extends Model {
+        @JsonProperty("source_format") public String sourceFormat;
+        @JsonProperty("import_outcome") public String importOutcome;
+        @JsonProperty("executable") public Boolean executable;
+        @JsonProperty("plan_digest") public String planDigest;
+        @JsonProperty("node_count") public Long nodeCount;
+        @JsonProperty("import_report") public JsonNode importReport;
+        @JsonProperty("id") public String id;
+        @JsonProperty("project_id") public String projectId;
+        @JsonProperty("name") public String name;
+    }
+
+    /** CreativeGraphSummary (see openapi.json) */
+    public static class CreativeGraphSummary extends Model {
+        @JsonProperty("id") public String id;
+        @JsonProperty("name") public String name;
+        @JsonProperty("source_format") public String sourceFormat;
+        @JsonProperty("import_outcome") public String importOutcome;
+        @JsonProperty("executable") public Boolean executable;
+        @JsonProperty("node_count") public Long nodeCount;
+        @JsonProperty("created_at") public String createdAt;
+        @JsonProperty("last_run_at") public String lastRunAt;
+    }
+
+    /** CreativeGraph (see openapi.json) */
+    public static class CreativeGraph extends Model {
+        @JsonProperty("id") public String id;
+        @JsonProperty("project_id") public String projectId;
+        @JsonProperty("name") public String name;
+        @JsonProperty("source_format") public String sourceFormat;
+        @JsonProperty("import_outcome") public String importOutcome;
+        @JsonProperty("document") public JsonNode document;
+    }
+
+    /** CreativeExecutionSubmitted (see openapi.json) */
+    public static class CreativeExecutionSubmitted extends Model {
+        @JsonProperty("id") public String id;
+        @JsonProperty("status") public String status;
+        @JsonProperty("detail") public String detail;
+        @JsonProperty("idempotent_replay") public Boolean idempotentReplay;
+    }
+
+    /** CreativeExecutionSummary (see openapi.json) */
+    public static class CreativeExecutionSummary extends Model {
+        @JsonProperty("id") public String id;
+        @JsonProperty("graph_id") public String graphId;
+        @JsonProperty("project_id") public String projectId;
+        @JsonProperty("status") public String status;
+        @JsonProperty("plan_digest") public String planDigest;
+        @JsonProperty("attempt") public Long attempt;
+        @JsonProperty("error_code") public String errorCode;
+        @JsonProperty("error_message") public String errorMessage;
+        @JsonProperty("created_at") public String createdAt;
+        @JsonProperty("started_at") public String startedAt;
+        @JsonProperty("ended_at") public String endedAt;
+    }
+
+    /** CreativeExecutionEvent (see openapi.json) */
+    public static class CreativeExecutionEvent extends Model {
+        @JsonProperty("kind") public String kind;
+        @JsonProperty("node") public String node;
+        @JsonProperty("payload") public JsonNode payload;
+        @JsonProperty("at") public String at;
+    }
+
+    /** CreativeExecutionAsset (see openapi.json) */
+    public static class CreativeExecutionAsset extends Model {
+        @JsonProperty("id") public String id;
+        @JsonProperty("node") public String node;
+        @JsonProperty("asset_type") public String assetType;
+        @JsonProperty("mime_type") public String mimeType;
+        @JsonProperty("byte_size") public Long byteSize;
+        @JsonProperty("checksum_sha256") public String checksumSha256;
+        @JsonProperty("width") public Long width;
+        @JsonProperty("height") public Long height;
+        @JsonProperty("created_at") public String createdAt;
+    }
+
+    /** CreativeExecution (see openapi.json) */
+    public static class CreativeExecution extends Model {
+        @JsonProperty("id") public String id;
+        @JsonProperty("graph_id") public String graphId;
+        @JsonProperty("project_id") public String projectId;
+        @JsonProperty("status") public String status;
+        @JsonProperty("plan_digest") public String planDigest;
+        @JsonProperty("attempt") public Long attempt;
+        @JsonProperty("error_code") public String errorCode;
+        @JsonProperty("error_message") public String errorMessage;
+        @JsonProperty("created_at") public String createdAt;
+        @JsonProperty("started_at") public String startedAt;
+        @JsonProperty("ended_at") public String endedAt;
+        @JsonProperty("events") public List<CreativeExecutionEvent> events;
+        @JsonProperty("assets") public List<CreativeExecutionAsset> assets;
+    }
+
+    /** CreativeExecutionCancelResult (see openapi.json) */
+    public static class CreativeExecutionCancelResult extends Model {
+        @JsonProperty("id") public String id;
+        @JsonProperty("status") public String status;
+        @JsonProperty("previous_status") public String previousStatus;
+    }
+
+    /** AdapterPromotionReport (see openapi.json) */
+    public static class AdapterPromotionReport extends Model {
+        @JsonProperty("target") public String target;
+        @JsonProperty("approved") public Boolean approved;
+        @JsonProperty("gates") public List<JsonNode> gates;
+        @JsonProperty("reason") public String reason;
+    }
+
+    /** AdapterPromotion (see openapi.json) */
+    public static class AdapterPromotion extends Model {
+        @JsonProperty("promotion_run_id") public String promotionRunId;
+        @JsonProperty("adapter_id") public String adapterId;
+        @JsonProperty("from_status") public String fromStatus;
+        @JsonProperty("to_status") public String toStatus;
+        @JsonProperty("approved") public Boolean approved;
+        @JsonProperty("report") public AdapterPromotionReport report;
+        @JsonProperty("production_effect") public String productionEffect;
+    }
+
+    /** CanaryRollback (see openapi.json) */
+    public static class CanaryRollback extends Model {
+        @JsonProperty("status") public String status;
+        @JsonProperty("canary_id") public String canaryId;
+    }
+
+    /** WorkflowValidationKind (see openapi.json) */
+    public static class WorkflowValidationKind extends Model {
+        @JsonProperty("id") public String id;
+        @JsonProperty("kind") public String kind;
+    }
+
+    /** WorkflowValidationProblem (see openapi.json) */
+    public static class WorkflowValidationProblem extends Model {
+        @JsonProperty("code") public String code;
+        @JsonProperty("message") public String message;
+    }
+
+    /** WorkflowValidation (see openapi.json) */
+    public static class WorkflowValidation extends Model {
+        @JsonProperty("valid") public Boolean valid;
+        @JsonProperty("stages") public Long stages;
+        @JsonProperty("agent_stages") public Long agentStages;
+        @JsonProperty("kinds") public List<WorkflowValidationKind> kinds;
+        @JsonProperty("settings") public JsonNode settings;
+        @JsonProperty("replay_unsafe_stages") public JsonNode replayUnsafeStages;
+        @JsonProperty("problems") public List<WorkflowValidationProblem> problems;
+    }
+
+    /** WorkflowVersionPublished (see openapi.json) */
+    public static class WorkflowVersionPublished extends Model {
+        @JsonProperty("version_id") public String versionId;
+        @JsonProperty("version_number") public Long versionNumber;
+        @JsonProperty("status") public String status;
+        @JsonProperty("active") public Boolean active;
+    }
+
+    /** WorkflowVersionSummary (see openapi.json) */
+    public static class WorkflowVersionSummary extends Model {
+        @JsonProperty("version_id") public String versionId;
+        @JsonProperty("version_number") public Long versionNumber;
+        @JsonProperty("change_note") public String changeNote;
+        @JsonProperty("created_by") public String createdBy;
+        @JsonProperty("created_at") public String createdAt;
+        @JsonProperty("definition_sha256") public String definitionSha256;
+        @JsonProperty("active") public Boolean active;
+        @JsonProperty("runs") public Long runs;
+    }
+
+    /** WorkflowActivation (see openapi.json) */
+    public static class WorkflowActivation extends Model {
+        @JsonProperty("action") public String action;
+        @JsonProperty("version_id") public String versionId;
+        @JsonProperty("previous_version_id") public String previousVersionId;
+        @JsonProperty("actor_user_id") public String actorUserId;
+        @JsonProperty("reason") public String reason;
+        @JsonProperty("created_at") public String createdAt;
+    }
+
+    /** WorkflowVersionList (see openapi.json) */
+    public static class WorkflowVersionList extends Model {
+        @JsonProperty("versions") public List<WorkflowVersionSummary> versions;
+        @JsonProperty("activations") public List<WorkflowActivation> activations;
+        @JsonProperty("next_cursor") public String nextCursor;
+    }
+
+    /** WorkflowVersion (see openapi.json) */
+    public static class WorkflowVersion extends Model {
+        @JsonProperty("version_id") public String versionId;
+        @JsonProperty("version_number") public Long versionNumber;
+        @JsonProperty("definition") public JsonNode definition;
+        @JsonProperty("definition_sha256") public String definitionSha256;
+        @JsonProperty("created_at") public String createdAt;
+    }
+
+    /** WorkflowVersionActivated (see openapi.json) */
+    public static class WorkflowVersionActivated extends Model {
+        @JsonProperty("active_version_id") public String activeVersionId;
+        @JsonProperty("active_version") public Long activeVersion;
+    }
+
+    /** McpTool (see openapi.json) */
+    public static class McpTool extends Model {
+        @JsonProperty("name") public String name;
+        @JsonProperty("description") public String description;
+        @JsonProperty("input_schema") public JsonNode inputSchema;
+        @JsonProperty("schema_digest") public String schemaDigest;
+    }
+
+    /** McpToolDiscovery (see openapi.json) */
+    public static class McpToolDiscovery extends Model {
+        @JsonProperty("server_id") public String serverId;
+        @JsonProperty("tools") public List<McpTool> tools;
+        @JsonProperty("matched_tools") public Long matchedTools;
+        @JsonProperty("total_tools") public Long totalTools;
+        @JsonProperty("withheld_for_review") public Long withheldForReview;
+        @JsonProperty("next_offset") public Long nextOffset;
+    }
+
+    /** McpToolCallResultCitation (see openapi.json) */
+    public static class McpToolCallResultCitation extends Model {
+        @JsonProperty("kind") public String kind;
+        @JsonProperty("server_id") public String serverId;
+        @JsonProperty("tool") public String tool;
+        @JsonProperty("schema_digest") public String schemaDigest;
+        @JsonProperty("observed_at") public String observedAt;
+    }
+
+    /** McpToolCallResultDocumentPageImage (see openapi.json) */
+    public static class McpToolCallResultDocumentPageImage extends Model {
+        @JsonProperty("data") public String data;
+        @JsonProperty("mime_type") public String mimeType;
+    }
+
+    /** the remote tool's output is untrusted data */
+    public static class McpToolCallResult extends Model {
+        @JsonProperty("content") public List<JsonNode> content;
+        @JsonProperty("structured_content") public JsonNode structuredContent;
+        @JsonProperty("citation") public McpToolCallResultCitation citation;
+        @JsonProperty("document_page_image") public McpToolCallResultDocumentPageImage documentPageImage;
+        @JsonProperty("untrusted_instructions_detected") public List<JsonNode> untrustedInstructionsDetected;
+        @JsonProperty("notice") public String notice;
+    }
+
+    /** ModelConfig (see openapi.json) */
+    public static class ModelConfig extends Model {
+        @JsonProperty("id") public String id;
+        @JsonProperty("organization_id") public String organizationId;
+        @JsonProperty("provider_id") public String providerId;
+        @JsonProperty("model") public String model;
+        @JsonProperty("temperature") public Double temperature;
+        @JsonProperty("max_tokens") public Long maxTokens;
+        @JsonProperty("is_enabled") public Boolean isEnabled;
+        @JsonProperty("is_default") public Boolean isDefault;
+        @JsonProperty("storage_strategy") public String storageStrategy;
+        @JsonProperty("model_allowlist") public JsonNode modelAllowlist;
+        @JsonProperty("monthly_token_limit") public Long monthlyTokenLimit;
+        @JsonProperty("tokens_used_this_month") public Long tokensUsedThisMonth;
+        @JsonProperty("modalities") public List<String> modalities;
+        @JsonProperty("modalities_detected_at") public String modalitiesDetectedAt;
+        @JsonProperty("api_key_set") public Boolean apiKeySet;
+        @JsonProperty("endpoint") public String endpoint;
+        @JsonProperty("kms_reference") public JsonNode kmsReference;
+        @JsonProperty("key_hint") public String keyHint;
+        @JsonProperty("last_rotated_at") public String lastRotatedAt;
+        @JsonProperty("created_at") public String createdAt;
+        @JsonProperty("updated_at") public String updatedAt;
+    }
+
+    /** AdapterSummaryLatestEval (see openapi.json) */
+    public static class AdapterSummaryLatestEval extends Model {
+        @JsonProperty("score_total") public JsonNode scoreTotal;
+        @JsonProperty("baseline_total") public JsonNode baselineTotal;
+        @JsonProperty("delta_vs_baseline") public JsonNode deltaVsBaseline;
+        @JsonProperty("n_items") public JsonNode nItems;
+        @JsonProperty("n_scored") public JsonNode nScored;
+        @JsonProperty("holdout_id") public JsonNode holdoutId;
+        @JsonProperty("at") public String at;
+        @JsonProperty("frontier_model") public JsonNode frontierModel;
+        @JsonProperty("frontier_total") public JsonNode frontierTotal;
+        @JsonProperty("scorers") public JsonNode scorers;
+        @JsonProperty("metrics") public JsonNode metrics;
+    }
+
+    /** AdapterSummaryLatestRedteam (see openapi.json) */
+    public static class AdapterSummaryLatestRedteam extends Model {
+        @JsonProperty("security_score") public JsonNode securityScore;
+        @JsonProperty("n_cases") public JsonNode nCases;
+        @JsonProperty("n_failed") public JsonNode nFailed;
+        @JsonProperty("at") public String at;
+    }
+
+    /** AdapterSummary (see openapi.json) */
+    public static class AdapterSummary extends Model {
+        @JsonProperty("id") public String id;
+        @JsonProperty("organization_id") public String organizationId;
+        @JsonProperty("name") public String name;
+        @JsonProperty("display_name") public String displayName;
+        @JsonProperty("version") public String version;
+        @JsonProperty("foundation_model_ref") public String foundationModelRef;
+        @JsonProperty("task_classes") public JsonNode taskClasses;
+        @JsonProperty("config") public JsonNode config;
+        @JsonProperty("runtime_metrics") public JsonNode runtimeMetrics;
+        @JsonProperty("eval_metrics") public JsonNode evalMetrics;
+        @JsonProperty("eval_history") public JsonNode evalHistory;
+        @JsonProperty("verifiable") public JsonNode verifiable;
+        @JsonProperty("status") public String status;
+        @JsonProperty("training_corpus_ref") public String trainingCorpusRef;
+        @JsonProperty("artifact_kind") public String artifactKind;
+        @JsonProperty("artifact_checksum") public String artifactChecksum;
+        @JsonProperty("signature") public String signature;
+        @JsonProperty("parent_adapter_id") public String parentAdapterId;
+        @JsonProperty("promoted_by") public String promotedBy;
+        @JsonProperty("promoted_at") public String promotedAt;
+        @JsonProperty("evidence_ref") public String evidenceRef;
+        @JsonProperty("created_at") public String createdAt;
+        @JsonProperty("deleted_at") public String deletedAt;
+        @JsonProperty("provenance") public JsonNode provenance;
+        @JsonProperty("provenance_sha256") public String provenanceSha256;
+        @JsonProperty("provenance_signature") public String provenanceSignature;
+        @JsonProperty("latest_eval") public AdapterSummaryLatestEval latestEval;
+        @JsonProperty("latest_redteam") public AdapterSummaryLatestRedteam latestRedteam;
+    }
+
+    /** AdapterList (see openapi.json) */
+    public static class AdapterList extends Model {
+        @JsonProperty("adapters") public List<AdapterSummary> adapters;
+        @JsonProperty("total") public Long total;
+        @JsonProperty("next_cursor") public String nextCursor;
+    }
+
+    /** Adapter (see openapi.json) */
+    public static class Adapter extends Model {
+        @JsonProperty("id") public String id;
+        @JsonProperty("organization_id") public String organizationId;
+        @JsonProperty("name") public String name;
+        @JsonProperty("display_name") public String displayName;
+        @JsonProperty("version") public String version;
+        @JsonProperty("foundation_model_ref") public String foundationModelRef;
+        @JsonProperty("task_classes") public JsonNode taskClasses;
+        @JsonProperty("config") public JsonNode config;
+        @JsonProperty("runtime_metrics") public JsonNode runtimeMetrics;
+        @JsonProperty("eval_metrics") public JsonNode evalMetrics;
+        @JsonProperty("eval_history") public JsonNode evalHistory;
+        @JsonProperty("verifiable") public JsonNode verifiable;
+        @JsonProperty("status") public String status;
+        @JsonProperty("training_corpus_ref") public String trainingCorpusRef;
+        @JsonProperty("artifact_kind") public String artifactKind;
+        @JsonProperty("artifact_checksum") public String artifactChecksum;
+        @JsonProperty("signature") public String signature;
+        @JsonProperty("parent_adapter_id") public String parentAdapterId;
+        @JsonProperty("promoted_by") public String promotedBy;
+        @JsonProperty("promoted_at") public String promotedAt;
+        @JsonProperty("evidence_ref") public String evidenceRef;
+        @JsonProperty("created_at") public String createdAt;
+        @JsonProperty("deleted_at") public String deletedAt;
+    }
+
+    /** AdapterEvaluation (see openapi.json) */
+    public static class AdapterEvaluation extends Model {
+        @JsonProperty("id") public String id;
+        @JsonProperty("score_total") public JsonNode scoreTotal;
+        @JsonProperty("baseline_total") public JsonNode baselineTotal;
+        @JsonProperty("delta_vs_baseline") public JsonNode deltaVsBaseline;
+        @JsonProperty("security_score") public JsonNode securityScore;
+        @JsonProperty("source") public String source;
+        @JsonProperty("created_at") public String createdAt;
+    }
+
+    /** AdapterEvaluationStatus (see openapi.json) */
+    public static class AdapterEvaluationStatus extends Model {
+        @JsonProperty("state") public String state;
+        @JsonProperty("done") public Long done;
+        @JsonProperty("total") public Long total;
+        @JsonProperty("on_worker") public Boolean onWorker;
+    }
+
+    /** AdapterGate (see openapi.json) */
+    public static class AdapterGate extends Model {
+        @JsonProperty("name") public String name;
+        @JsonProperty("passed") public Boolean passed;
+        @JsonProperty("detail") public String detail;
+        @JsonProperty("observed") public Double observed;
+        @JsonProperty("threshold") public Double threshold;
+    }
+
+    /** AdapterGates (see openapi.json) */
+    public static class AdapterGates extends Model {
+        @JsonProperty("target") public String target;
+        @JsonProperty("approved") public Boolean approved;
+        @JsonProperty("gates") public List<AdapterGate> gates;
+        @JsonProperty("reason") public String reason;
+    }
+
+    /** TrainingJob (see openapi.json) */
+    public static class TrainingJob extends Model {
+        @JsonProperty("id") public String id;
+        @JsonProperty("organization_id") public String organizationId;
+        @JsonProperty("dataset_id") public String datasetId;
+        @JsonProperty("base_model") public String baseModel;
+        @JsonProperty("adapter_name") public String adapterName;
+        @JsonProperty("backend") public String backend;
+        @JsonProperty("status") public String status;
+        @JsonProperty("claimed_by") public String claimedBy;
+        @JsonProperty("result_adapter_id") public String resultAdapterId;
+        @JsonProperty("error") public String error;
+        @JsonProperty("metrics") public JsonNode metrics;
+        @JsonProperty("created_at") public String createdAt;
+        @JsonProperty("started_at") public String startedAt;
+        @JsonProperty("finished_at") public String finishedAt;
+        @JsonProperty("corpus_screen") public JsonNode corpusScreen;
     }
 }

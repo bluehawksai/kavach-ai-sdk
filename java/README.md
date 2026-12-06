@@ -4,7 +4,7 @@
 <dependency>
   <groupId>ai.bluehawks</groupId>
   <artifactId>kavach-ai-sdk</artifactId>
-  <version>0.1.0</version>
+  <version>0.2.0</version>
 </dependency>
 ```
 
@@ -48,6 +48,19 @@ var run = k.workflowRuns().get(started.runId);
 ```
 
 Also `workflows().list/get`, `workflowRuns().list/cancel`, `departments().list`, `brain().context`, `apiKeys().list`. See [workflows](../docs/concepts/workflows.md).
+
+## MCP tools, workflow authoring, model factory, creative engine (0.2)
+
+```java
+var d = k.mcp().discoverTools(serverId, Map.of("project_id", projectId));
+var r = k.mcp().callTool(serverId, body); // project_id, tool_name, schema_digest, arguments; never retried
+var wf = k.workflows().create(definition, null);
+k.workflows().versions().publish(wf.id, null, null);
+var ex = k.creative().submitExecution(graphId, null, null); // Idempotency-Key generated, reused on retry
+byte[] data = k.creative().assetContent(assetId);
+```
+
+Also `workflows().update/validate`, `workflows().versions().list/get/activate`, `listModels`, `modelFactory()` (adapters, gates, jobs, `promoteAdapter`, `rollbackCanary`), `creative()` (graphs, executions). See [MCP tools](../docs/concepts/mcp-tools.md), [workflow authoring](../docs/concepts/workflow-authoring.md), [model factory](../docs/concepts/model-factory.md), [creative engine](../docs/concepts/creative-engine.md).
 
 ## Paging, webhooks and service grants
 

@@ -236,4 +236,92 @@ class ConformanceTest {
         assertTrue(streams <= 2);
         assertTrue(got);
     }
+
+    static int count(JsonNode l, String path) {
+        int n = 0;
+        for (JsonNode r : l) if (r.path("path").asText().equals(path)) n++;
+        return n;
+    }
+    static JsonNode json(String s) throws Exception { return Kavach.JSON.readTree(s); }
+
+    /** v0.2 scenarios 26-31. */
+    @Test
+    void conformanceV02() throws Exception {
+        Assumptions.assumeTrue(BASE != null && !BASE.isEmpty(), "KAVACH_MOCK_URL not set");
+        Kavach k = Kavach.builder().apiKey("bsk_test").baseUrl(BASE + "/api/v1").build();
+
+        reset();                                                                             // 26
+        assertEquals("search", k.mcp().discoverTools("m1", java.util.Map.of("project_id", "p1", "offset", 1)).tools.get(0).name);
+        JsonNode call = json("{\"project_id\":\"p1\",\"tool_name\":\"search\",\"schema_digest\":\"sha256:abc\",\"arguments\":{\"q\":\"x\"}}");
+        assertEquals(1, k.mcp().callTool("m1", call).content.size());
+        KavachException.ApprovalRequired ar = assertThrows(KavachException.ApprovalRequired.class, () -> k.mcp().callTool("locked", call));
+        assertEquals("ap1", ar.approvalId());
+        KavachException bad = assertThrows(KavachException.class, () -> k.mcp().callTool("flaky", call));
+        assertEquals(502, bad.status());
+        JsonNode l = log();
+        assertTrue(l.get(0).path("query").asText().contains("project_id=p1") && l.get(0).path("query").asText().contains("offset=1"));
+        assertEquals("/api/v1/mcp-servers/m1/tools/call", l.get(1).path("path").asText());
+        assertEquals(call, l.get(1).path("body"));
+        assertEquals(1, count(l, "/api/v1/mcp-servers/locked/tools/call"));
+        assertEquals(1, count(l, "/api/v1/mcp-servers/flaky/tools/call"));
+
+        reset();                                                                             // 27
+        JsonNode def = json("{\"name\":\"Intake\",\"stages\":[{\"id\":\"s1\",\"kind\":\"transform\"}]}");
+        assertEquals("w2", k.workflows().create(def, null).id);
+        k.workflows().update("w2", json("{\"description\":\"d\"}"), null);
+        assertEquals(true, k.workflows().validate("w2", null).valid);
+        assertEquals(1L, k.workflows().versions().publish("w2", json("{\"change_note\":\"first\"}"), null).versionNumber);
+        List<String> vids = new ArrayList<>();
+        for (Models.WorkflowVersionSummary v : Kavach.paginate(c -> k.workflows().versions().list("w2", 1, c), p -> p.versions, p -> p.nextCursor)) vids.add(v.versionId);
+        assertEquals(List.of("v2", "v1"), vids);
+        assertEquals(1L, k.workflows().versions().get("w2", "v1").versionNumber);
+        assertEquals("v1", k.workflows().versions().activate("w2", "v1", "go", null).activeVersionId);
+        l = log();
+        assertEquals("POST /api/v1/workflow_definitions", l.get(0).path("method").asText() + " " + l.get(0).path("path").asText());
+        assertEquals(def, l.get(0).path("body"));
+        assertEquals("PUT", l.get(1).path("method").asText());
+        assertEquals(json("{\"description\":\"d\"}"), l.get(1).path("body"));
+        assertEquals(json("{\"change_note\":\"first\"}"), l.get(3).path("body"));
+        for (int i : new int[] {0, 1, 3, 7}) assertFalse(l.get(i).path("headers").path("idempotency-key").asText().isEmpty());
+        assertEquals("?limit=1", l.get(4).path("query").asText());
+        assertEquals("?limit=1&cursor=vc2", l.get(5).path("query").asText());
+        assertEquals("/api/v1/workflow_definitions/w2/versions/v1/activate", l.get(7).path("path").asText());
+        assertEquals(json("{\"reason\":\"go\"}"), l.get(7).path("body"));
+
+        reset();                                                                             // 28
+        assertEquals(1, k.listModels(null, null).items.size());
+        assertEquals("ad1", k.modelFactory().listAdapters(null, null).adapters.get(0).id);
+        assertEquals("candidate", k.modelFactory().getAdapter("ad1").status);
+        assertEquals(true, k.modelFactory().adapterGates("ad1", "promoted").approved);
+        assertEquals("promoted", k.modelFactory().promoteAdapter("ad1", "promoted").toStatus);
+        assertEquals("rolled_back", k.modelFactory().rollbackCanary("cn1", "bad").status);
+        l = log();
+        assertTrue(l.get(3).path("query").asText().contains("target=promoted"));
+        assertEquals(json("{\"target\":\"promoted\"}"), l.get(4).path("body"));
+        assertEquals("/api/v1/keel/canaries/cn1/rollback", l.get(5).path("path").asText());
+        assertEquals(json("{\"reason\":\"bad\"}"), l.get(5).path("body"));
+
+        reset();                                                                             // 29
+        Models.CreativeExecutionSubmitted sub = k.creative().submitExecution("g1", null, null);
+        assertEquals("e1", sub.id);
+        assertEquals("queued", sub.status);
+        l = log();
+        assertEquals(2, l.size());
+        String key = l.get(0).path("headers").path("idempotency-key").asText();
+        assertFalse(key.isEmpty());
+        assertEquals(key, l.get(1).path("headers").path("idempotency-key").asText());
+        reset();
+        k.creative().submitExecution("g1", null, "k-1");
+        for (JsonNode r : log()) assertEquals("k-1", r.path("headers").path("idempotency-key").asText());
+        assertEquals("ap1", assertThrows(KavachException.ApprovalRequired.class, () -> k.creative().submitExecution("locked", null, null)).approvalId());
+        assertEquals("policy_denied", assertThrows(KavachException.PermissionDenied.class, () -> k.creative().submitExecution("denied", null, null)).code());
+
+        reset();                                                                             // 30
+        Models.CreativeExecutionCancelResult cr = k.creative().cancelExecution("e1");
+        assertEquals("cancelled", cr.status);
+        assertEquals("running", cr.previousStatus);
+        assertEquals("POST /api/v1/creative/executions/e1/cancel", log().get(0).path("method").asText() + " " + log().get(0).path("path").asText());
+
+        assertArrayEquals(new byte[] {(byte) 0x89, 0x50, 0x4e, 0x47, 0, 1, 2, (byte) 0xff}, k.creative().assetContent("as1")); // 31
+    }
 }

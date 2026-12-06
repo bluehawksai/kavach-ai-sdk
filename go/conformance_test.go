@@ -414,3 +414,163 @@ func TestConformance(t *testing.T) {
 		}
 	})
 }
+
+// v0.2 scenarios 26-31 (../conformance/SCENARIOS.md).
+func TestConformanceV02(t *testing.T) {
+	c, base := mock(t)
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	count := func(l []logged, path string) int {
+		n := 0
+		for _, x := range l {
+			if x.Path == path {
+				n++
+			}
+		}
+		return n
+	}
+	jsonOf := func(v any) string { b, _ := json.Marshal(v); return string(b) }
+
+	t.Run("26 mcp tools", func(t *testing.T) {
+		http.Post(base+"/__reset", "", nil)
+		d, err := c.MCP.Tools.Discover(ctx, "m1", url.Values{"project_id": {"p1"}, "offset": {"1"}})
+		must(err)
+		call := MCPToolCall{ProjectID: "p1", ToolName: "search", SchemaDigest: "sha256:abc", Arguments: M{"q": "x"}}
+		r, err := c.MCP.Tools.Call(ctx, "m1", call)
+		must(err)
+		if d.Tools[0].Name != "search" || len(r.Content) != 1 {
+			t.Fatal(d, r)
+		}
+		if _, err = c.MCP.Tools.Call(ctx, "locked", call); !IsApprovalRequired(err) || asErr(err).ApprovalID() != "ap1" {
+			t.Fatal(err)
+		}
+		if _, err = c.MCP.Tools.Call(ctx, "flaky", call); asErr(err) == nil || asErr(err).Status != 502 {
+			t.Fatal(err)
+		}
+		l := requests(t, base)
+		if !strings.Contains(l[0].Query, "project_id=p1") || !strings.Contains(l[0].Query, "offset=1") {
+			t.Fatal(l[0].Query)
+		}
+		if l[1].Path != "/api/v1/mcp-servers/m1/tools/call" || jsonOf(l[1].Body) != `{"arguments":{"q":"x"},"project_id":"p1","schema_digest":"sha256:abc","tool_name":"search"}` {
+			t.Fatal(l[1])
+		}
+		if count(l, "/api/v1/mcp-servers/locked/tools/call") != 1 || count(l, "/api/v1/mcp-servers/flaky/tools/call") != 1 {
+			t.Fatal("tool call retried")
+		}
+	})
+	t.Run("27 workflow authoring", func(t *testing.T) {
+		http.Post(base+"/__reset", "", nil)
+		def := M{"name": "Intake", "stages": []M{{"id": "s1", "kind": "transform"}}}
+		w, err := c.Workflows.Create(ctx, def, "")
+		must(err)
+		_, err = c.Workflows.Update(ctx, "w2", M{"description": "d"}, "")
+		must(err)
+		v, err := c.Workflows.Validate(ctx, "w2", nil)
+		must(err)
+		pub, err := c.Workflows.Versions.Publish(ctx, "w2", M{"change_note": "first"}, "")
+		must(err)
+		var ids []string
+		Paginate[WorkflowVersionSummary](ctx, 1, func(ctx context.Context, pg ...CursorPage) (*WorkflowVersionList, error) {
+			return c.Workflows.Versions.List(ctx, "w2", pg...)
+		})(func(x WorkflowVersionSummary, err error) bool {
+			must(err)
+			ids = append(ids, x.VersionID)
+			return true
+		})
+		g, err := c.Workflows.Versions.Get(ctx, "w2", "v1")
+		must(err)
+		a, err := c.Workflows.Versions.Activate(ctx, "w2", "v1", "go", "")
+		must(err)
+		if w.ID != "w2" || !v.Valid || pub.VersionNumber != 1 || strings.Join(ids, ",") != "v2,v1" || g.VersionNumber != 1 || a.ActiveVersionID != "v1" {
+			t.Fatal(w, v, pub, ids, g, a)
+		}
+		l := requests(t, base)
+		if l[0].Method != "POST" || l[0].Path != "/api/v1/workflow_definitions" || jsonOf(l[0].Body) != `{"name":"Intake","stages":[{"id":"s1","kind":"transform"}]}` {
+			t.Fatal(l[0])
+		}
+		if l[1].Method != "PUT" || jsonOf(l[1].Body) != `{"description":"d"}` || jsonOf(l[3].Body) != `{"change_note":"first"}` {
+			t.Fatal(l[1], l[3])
+		}
+		for _, i := range []int{0, 1, 3, 7} {
+			if l[i].Headers["idempotency-key"] == "" {
+				t.Fatal("no idempotency key", l[i])
+			}
+		}
+		var got []string
+		for _, x := range l[4:6] {
+			q, _ := url.ParseQuery(strings.TrimPrefix(x.Query, "?"))
+			got = append(got, q.Get("limit")+"/"+q.Get("cursor"))
+		}
+		if strings.Join(got, " ") != "1/ 1/vc2" {
+			t.Fatal(got)
+		}
+		if l[7].Path != "/api/v1/workflow_definitions/w2/versions/v1/activate" || jsonOf(l[7].Body) != `{"reason":"go"}` {
+			t.Fatal(l[7])
+		}
+	})
+	t.Run("28 model factory", func(t *testing.T) {
+		http.Post(base+"/__reset", "", nil)
+		ml, err := c.Models.List(ctx)
+		must(err)
+		al, err := c.ModelFactory.Adapters.List(ctx)
+		must(err)
+		ad, err := c.ModelFactory.Adapters.Get(ctx, "ad1")
+		must(err)
+		g, err := c.ModelFactory.Adapters.Gates(ctx, "ad1", "promoted")
+		must(err)
+		pr, err := c.ModelFactory.Adapters.Promote(ctx, "ad1", "promoted")
+		must(err)
+		rb, err := c.ModelFactory.Canaries.Rollback(ctx, "cn1", "bad")
+		must(err)
+		if len(ml.Items) != 1 || al.Adapters[0].ID != "ad1" || ad.Status != "candidate" || !g.Approved || pr.ToStatus != "promoted" || rb.Status != "rolled_back" {
+			t.Fatal(ml, al, ad, g, pr, rb)
+		}
+		l := requests(t, base)
+		if !strings.Contains(l[3].Query, "target=promoted") || jsonOf(l[4].Body) != `{"target":"promoted"}` || l[5].Path != "/api/v1/keel/canaries/cn1/rollback" || jsonOf(l[5].Body) != `{"reason":"bad"}` {
+			t.Fatal(l)
+		}
+	})
+	t.Run("29 creative submit", func(t *testing.T) {
+		http.Post(base+"/__reset", "", nil)
+		r, err := c.Creative.Executions.Submit(ctx, "g1", nil, "")
+		must(err)
+		l := requests(t, base)
+		if r.ID != "e1" || r.Status != "queued" || len(l) != 2 || l[0].Headers["idempotency-key"] == "" || l[0].Headers["idempotency-key"] != l[1].Headers["idempotency-key"] {
+			t.Fatal(r, l)
+		}
+		http.Post(base+"/__reset", "", nil)
+		_, err = c.Creative.Executions.Submit(ctx, "g1", nil, "k-1")
+		must(err)
+		for _, x := range requests(t, base) {
+			if x.Headers["idempotency-key"] != "k-1" {
+				t.Fatal(x)
+			}
+		}
+		if _, err = c.Creative.Executions.Submit(ctx, "locked", nil, ""); !IsApprovalRequired(err) || asErr(err).ApprovalID() != "ap1" {
+			t.Fatal(err)
+		}
+		if _, err = c.Creative.Executions.Submit(ctx, "denied", nil, ""); !IsPermissionDenied(err) || asErr(err).Code != "policy_denied" {
+			t.Fatal(err)
+		}
+	})
+	t.Run("30 creative cancel", func(t *testing.T) {
+		http.Post(base+"/__reset", "", nil)
+		r, err := c.Creative.Executions.Cancel(ctx, "e1")
+		must(err)
+		l := requests(t, base)
+		if r.Status != "cancelled" || r.PreviousStatus != "running" || l[0].Method != "POST" || l[0].Path != "/api/v1/creative/executions/e1/cancel" {
+			t.Fatal(r, l)
+		}
+	})
+	t.Run("31 creative asset bytes", func(t *testing.T) {
+		b, err := c.Creative.Assets.Content(ctx, "as1")
+		must(err)
+		if string(b) != "\x89PNG\x00\x01\x02\xff" {
+			t.Fatalf("%x", b)
+		}
+	})
+}
